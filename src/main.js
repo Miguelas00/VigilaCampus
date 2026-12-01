@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, shell, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -85,8 +85,10 @@ async function notifyAll(title, message) {
 
 // ---------- Revisión del campus ----------
 const waitFor = ms => new Promise(r => setTimeout(r, ms));
-const onLogin = url => url.startsWith(CAMPUS) && url.includes('/login/');
-const loggedIn = url => url.startsWith(CAMPUS) && !url.includes('/login/');
+// Dominio exacto: "https://campusvirtual.uclm.es.otro-sitio.com" no cuenta como campus
+const onCampus = url => { try { return new URL(url).origin === CAMPUS; } catch { return false; } };
+const onLogin = url => onCampus(url) && url.includes('/login/');
+const loggedIn = url => onCampus(url) && !url.includes('/login/');
 
 // Espera hasta 20 s a que la ventana esté dentro del campus con la sesión iniciada
 async function waitForCampus(win) {
@@ -103,7 +105,7 @@ async function trySso(win) {
   if (!onLogin(win.webContents.getURL())) return false;
   const href = await win.webContents.executeJavaScript(
     `(document.querySelector('.login-identityproviders a, .potentialidp a, a[href*="saml"]') || {}).href || ''`);
-  if (!href.startsWith(CAMPUS)) return false;
+  if (!onCampus(href)) return false;
   await win.loadURL(href).catch(() => {});
   return waitForCampus(win);
 }
@@ -296,6 +298,8 @@ app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
 app.on('before-quit', () => { quitting = true; });
 
 app.whenReady().then(() => {
+  // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación…: se deniega todo
+  session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   if (process.platform === 'win32') {
     const AUMID = 'io.github.vigiadelcampus';
     app.setAppUserModelId(AUMID);
