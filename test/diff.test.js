@@ -47,6 +47,17 @@ test('detecta nota nueva y nota cambiada, ignora nota que desaparece', () => {
   ]);
 });
 
+test('el aviso nuevo lleva el principio del mensaje, también en los avisos al móvil', () => {
+  const cur = base();
+  cur.forums[101] = 'Cambio de aula';
+  cur.excerpts = { 101: 'La clase del jueves será en el aula 2.22.' };
+  const groups = diffAll({ 7: base() }, { 7: cur });
+  assert.strictEqual(groups[0].changes[0].detail, 'La clase del jueves será en el aula 2.22.');
+  assert.strictEqual(formatMessage(groups), 'MEDIOS DE TRANSMISIÓN\n• Nuevo aviso: "Cambio de aula"'); // escritorio: sin el texto
+  assert.match(formatMessage(groups, 'https://c'), /• Nuevo aviso: "Cambio de aula"\n {2}La clase del jueves será en el aula 2\.22\.\n {2}https:\/\/c\/mod/);
+  assert.match(formatTelegram(groups, 'https://c'), /<\/a>\n {2}<i>La clase del jueves será en el aula 2\.22\.<\/i>/);
+});
+
 test('detecta aviso nuevo con el enlace al hilo', () => {
   const cur = base();
   cur.forums[101] = 'Cambio de aula';

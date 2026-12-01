@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { discoverCourses, scrapeCourses } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
+const { isQuiet } = require('./quiet');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const RELEASES = 'https://github.com/Miguelas00/VigilaCampus/releases';
@@ -21,10 +22,14 @@ if (!app.requestSingleInstanceLock()) {
 // ---------- Estado guardado en disco ----------
 const STATE_FILE = path.join(app.getPath('userData'), 'estado.json');
 let state = {
-  config: { courses: null, intervalMin: 60, ntfyTopic: '', tgToken: '', tgChatId: '', tgChatName: '', openAtLogin: true },
+  config: {
+    courses: null, intervalMin: 60, ntfyTopic: '', tgToken: '', tgChatId: '', tgChatName: '', openAtLogin: true,
+    quietFrom: null, quietTo: 8, // horario de silencio en el móvil (null = sin silencio)
+  },
   knownCourses: [], snapshot: null, history: [],
   lastCheck: null, lastError: null, needsLogin: false, running: false,
   update: null, // versión nueva publicada en GitHub ("1.2.0"), si la hay
+  pending: [], // avisos al móvil guardados durante el horario de silencio: {title, message, groups}
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -98,13 +103,35 @@ async function pushNotify(title, message, html) {
   return errors;
 }
 
-// Con groups, el móvil recibe los enlaces (texto en ntfy, HTML en Telegram); el escritorio, solo el texto
-async function notifyAll(title, message, groups) {
-  desktopNotify(title, message.slice(0, 250));
+// Con groups, el móvil recibe los enlaces (texto en ntfy, HTML en Telegram); sin groups, solo el texto
+async function sendPush(title, message, groups) {
   const errors = groups
     ? await pushNotify(title, formatMessage(groups, CAMPUS), formatTelegram(groups, CAMPUS))
     : await pushNotify(title, message);
   if (errors.length) state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
+}
+
+const quietNow = () => isQuiet(new Date().getHours(), state.config.quietFrom, state.config.quietTo);
+
+// El escritorio avisa siempre; al móvil, en el horario de silencio, se guarda para enviarlo al acabar
+async function notifyAll(title, message, groups) {
+  desktopNotify(title, message.slice(0, 250));
+  if (quietNow()) state.pending.push({ title, message, groups });
+  else await sendPush(title, message, groups);
+}
+
+// Al acabar el silencio envía lo guardado: todas las novedades juntas en un aviso, y los demás avisos aparte
+async function flushPending() {
+  if (!state.pending.length || quietNow()) return;
+  const items = state.pending;
+  state.pending = [];
+  const groups = items.flatMap(i => i.groups || []);
+  if (groups.length) {
+    const total = groups.reduce((n, g) => n + g.changes.length, 0);
+    await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, formatMessage(groups), groups);
+  }
+  for (const i of items) if (!i.groups) await sendPush(i.title, i.message);
+  save();
 }
 
 // ---------- Versión nueva ----------
@@ -168,7 +195,11 @@ async function check(manual = false) {
     if (!state.config.courses && state.knownCourses.length) state.config.courses = defaultCourses(state.knownCourses);
     if (!state.config.courses) throw new Error('no se encontraron asignaturas en "Mis cursos"');
 
-    const res = await win.webContents.executeJavaScript(`(${scrapeCourses})(${JSON.stringify(state.config.courses)})`);
+    // Hilos que ya se conocían: de los demás (los nuevos) se lee el principio del mensaje para el aviso
+    const knownForums = {};
+    for (const [id, c] of Object.entries(state.snapshot || {})) knownForums[id] = Object.keys(c.forums);
+    const res = await win.webContents.executeJavaScript(
+      `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)})`);
     if (res.login) return await sessionExpired();
 
     const firstRun = !state.snapshot;
@@ -331,7 +362,11 @@ ipcMain.handle('save-config', (_e, cfg) => {
     c.openAtLogin = cfg.openAtLogin;
     applyOpenAtLogin();
   }
+  const hour = h => Number.isInteger(h) && h >= 0 && h < 24;
+  if ('quietFrom' in cfg && (cfg.quietFrom === null || hour(cfg.quietFrom))) c.quietFrom = cfg.quietFrom;
+  if (hour(cfg.quietTo)) c.quietTo = cfg.quietTo;
   save();
+  flushPending(); // si se quita o acorta el silencio, lo guardado se envía ya
   return publicState();
 });
 
@@ -365,6 +400,8 @@ app.whenReady().then(() => {
   check();
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
+  flushPending();
+  setInterval(flushPending, 5 * 60000); // lo guardado durante el silencio sale como mucho 5 min después de acabar
   powerMonitor.on('resume', async () => {
     if (!state.lastCheck || Date.now() - new Date(state.lastCheck) > state.config.intervalMin * 60000) {
       await waitFor(15000); // al despertar, el Wi-Fi tarda unos segundos en reconectar

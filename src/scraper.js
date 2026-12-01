@@ -22,7 +22,9 @@ async function discoverCourses() {
 }
 
 // Lee material (con subsecciones), calificaciones y avisos de cada asignatura.
-async function scrapeCourses(courseIds) {
+// knownForums: {idAsignatura: [idDiscusión…]} de la foto anterior. De los hilos que no estén ahí (los nuevos)
+// se lee también el principio del mensaje, como mucho 5 por asignatura. Sin foto anterior no se lee ninguno.
+async function scrapeCourses(courseIds, knownForums = {}) {
   const P = new DOMParser();
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const textOf = (el, drop) => {
@@ -91,6 +93,18 @@ async function scrapeCourses(courseIds) {
       }
     }
 
+    const excerpts = {};
+    const known = knownForums[id];
+    if (known) {
+      for (const d of Object.keys(forums).filter(d => !known.includes(d)).slice(0, 5)) {
+        try {
+          const p = (await get(`/mod/forum/discuss.php?d=${d}`)).querySelector('.firstpost .post-content-container, .post-content-container');
+          const text = textOf(p, HIDDEN);
+          if (text) excerpts[d] = text.length > 200 ? text.slice(0, 200).trimEnd() + '…' : text;
+        } catch (e) { if (e.message === 'LOGIN') throw e; } // sin el texto, el aviso sale igual, solo con el título
+      }
+    }
+
     const g = await get(`/grade/report/user/index.php?id=${id}`);
     for (const tr of g.querySelectorAll('table.user-grade tbody tr')) {
       const th = tr.querySelector('th');
@@ -102,7 +116,7 @@ async function scrapeCourses(courseIds) {
       for (let n = 2; key in grades; n++) key = key.replace(/ #\d+$/, '') + ` #${n}`;
       grades[key] = value;
     }
-    return { name, items, grades, forums };
+    return { name, items, grades, forums, excerpts };
   }
 
   const result = {}, errors = {};

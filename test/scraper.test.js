@@ -52,6 +52,21 @@ test('lee material, subsecciones anidadas, avisos y notas', async () => {
   assert.deepStrictEqual(c.grades, { 'Práctica 1': '9,50', Examen: '-' });
 });
 
+test('de los hilos nuevos lee el principio del mensaje (como en el foro real)', async () => {
+  pages['/mod/forum/discuss.php?d=900'] = `<article data-region="post" class="forum-post-container">
+    <div class="forumpost firstpost starter"><div data-region-content="forum-post-core">
+      <h3>Comienzo de clases</h3><div>de PROFESOR - lunes, 7 de septiembre</div>
+      <div id="post-content-1" class="post-content-container"><div class="no-overflow"><p>Buenos días:</p>
+      <p>${'Las clases empiezan el lunes en el aula 1.05. '.repeat(6)}</p></div></div>
+    </div></div></article>`;
+  setup();
+  const nuevo = (await scrapeCourses(['1'], { 1: [] })).result['1'];
+  assert.match(nuevo.excerpts['900'], /^Buenos días: Las clases empiezan el lunes en el aula 1\.05\./);
+  assert.ok(nuevo.excerpts['900'].length <= 201 && nuevo.excerpts['900'].endsWith('…'));
+  assert.deepStrictEqual((await scrapeCourses(['1'], { 1: ['900'] })).result['1'].excerpts, {}); // ya conocido
+  assert.deepStrictEqual((await scrapeCourses(['1'])).result['1'].excerpts, {}); // sin foto anterior
+});
+
 test('si el campus pide iniciar sesión lo indica', async () => {
   setup(true);
   assert.deepStrictEqual(await scrapeCourses(['1']), { login: true });

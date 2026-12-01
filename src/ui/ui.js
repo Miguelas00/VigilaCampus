@@ -12,6 +12,8 @@ function render(s) {
 
   let status = s.lastCheck ? `Revisado a las ${hhmm(s.lastCheck)}.` : 'Aún no se ha revisado.';
   if (s.nextCheck && !s.running) status += ` Próxima revisión a las ${hhmm(s.nextCheck)}.`;
+  const n = (s.pending || []).length;
+  if (n) status += ` ${n} aviso${n > 1 ? 's' : ''} esperando a que acabe el silencio.`;
   $('status').textContent = status;
 
   const alert = $('alert');
@@ -29,6 +31,9 @@ function render(s) {
 
   const c = s.config;
   $('interval').value = String(c.intervalMin);
+  $('quietFrom').value = c.quietFrom == null ? '' : String(c.quietFrom);
+  $('quietTo').value = String(c.quietTo);
+  $('quietTo').disabled = c.quietFrom == null;
   if (document.activeElement !== $('topic')) $('topic').value = c.ntfyTopic;
   if (document.activeElement !== $('tgToken')) $('tgToken').value = c.tgToken;
   const tg = $('tgStatus');
@@ -89,6 +94,7 @@ function renderHistory(history) {
         if (typeof ch === 'string') item.textContent = ch;
         else if (!ch.path) item.textContent = ch.text;
         else item.append(campusLink(ch.text, ch.path, 'Abrir en el navegador'));
+        if (ch.detail) item.append(el('p', 'detail', ch.detail)); // principio del mensaje de un aviso nuevo
         ul.append(item);
       });
       li.append(ul);
@@ -105,6 +111,14 @@ function saveCourses() {
 $('check').addEventListener('click', () => window.vigia.checkNow());
 $('login').addEventListener('click', () => window.vigia.login());
 $('interval').addEventListener('change', e => window.vigia.saveConfig({ intervalMin: Number(e.target.value) }).then(render));
+// Horas del silencio: "desde las 0:00" … "desde las 23:00", y "hasta las …"
+for (let h = 0; h < 24; h++) {
+  const opt = t => { const o = el('option', null, `${t} las ${h}:00`); o.value = String(h); return o; };
+  $('quietFrom').append(opt('Desde'));
+  $('quietTo').append(opt('hasta'));
+}
+$('quietFrom').addEventListener('change', e => window.vigia.saveConfig({ quietFrom: e.target.value === '' ? null : Number(e.target.value) }).then(render));
+$('quietTo').addEventListener('change', e => window.vigia.saveConfig({ quietTo: Number(e.target.value) }).then(render));
 $('topic').addEventListener('change', e => window.vigia.saveConfig({ ntfyTopic: e.target.value }).then(render));
 $('autostart').addEventListener('change', e => window.vigia.saveConfig({ openAtLogin: e.target.checked }).then(render));
 $('newTopic').addEventListener('click', async () => {

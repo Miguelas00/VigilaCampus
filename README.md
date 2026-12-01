@@ -29,6 +29,8 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Revisa sola cada cierto tiempo (1 hora por defecto, se cambia en Ajustes) y también cuando pulsas **Revisar ahora**.
 - Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
 - Cada novedad lleva su enlace directo: el material, el hilo del foro o tus notas. En Telegram se pulsa la propia novedad; en ntfy el enlace va debajo.
+- Los avisos nuevos de los foros traen el principio del mensaje del profesor, para saber de qué va sin abrirlo.
+- **Silencio en el móvil** (en Ajustes): elige unas horas, por ejemplo de 0:00 a 8:00, en las que no te escriba al móvil. Lo que llegue en ese tiempo te llega junto al acabar. En el ordenador se avisa siempre.
 - En "Novedades", pulsa el nombre de una asignatura o una novedad para abrirla en el navegador.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
@@ -43,6 +45,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.3.0**: los avisos de los foros traen el principio del mensaje, y hay horario de silencio en el móvil.
 - **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas). El instalador ya sustituye bien el programa aunque la app esté abierta.
 - **1.2.0**: enlace directo a cada novedad (material, aviso del foro o notas) en Telegram, ntfy y la ventana.
 - **1.1.0**: avisa en la ventana cuando hay una versión nueva, y los avisos al móvil llevan el enlace de la asignatura.

@@ -60,6 +60,7 @@ a { color: var(--ink); }
 .history h3 { margin: 8px 0 2px; font-size: 15px; font-weight: 600; }
 .history ul { margin: 0; padding-left: 18px; }
 .history li li::marker { color: var(--new); }
+.history .detail { margin: 2px 0 4px; color: var(--ink-soft); font-size: 13px; }
 .history .note { margin: 4px 0 0; color: var(--ink-soft); }
 .empty { color: var(--ink-soft); }
 

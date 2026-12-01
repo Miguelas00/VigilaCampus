@@ -1,13 +1,15 @@
 // Compara dos fotos de una asignatura y devuelve los cambios.
-// Foto de una asignatura: { name, items: {idModulo: {sec, name, type}}, grades: {nombre: valor}, forums: {idDiscusion: titulo} }
-// Cambio: { text, path }. path es la dirección dentro del campus para abrirlo (no hay si se eliminó).
+// Foto de una asignatura: { name, items: {idModulo: {sec, name, type}}, grades: {nombre: valor}, forums: {idDiscusion: titulo},
+//   excerpts: {idDiscusion: principio del mensaje} (solo de los hilos nuevos) }
+// Cambio: { text, path, detail }. path es la dirección dentro del campus para abrirlo (no hay si se eliminó);
+// detail es el principio del mensaje de un aviso nuevo.
 
 const isEmptyGrade = v => !v || v === '-';
 const modPath = (id, it) => (it.type ? `/mod/${it.type}/view.php?id=${id}` : undefined);
 
 function diffCourse(prev, cur, courseId) {
   const out = [];
-  const add = (text, path) => out.push(path ? { text, path } : { text });
+  const add = (text, path, detail) => out.push({ text, ...(path && { path }), ...(detail && { detail }) });
   if (!prev) return out; // asignatura nueva en la lista: solo se toma como referencia
 
   for (const [id, it] of Object.entries(cur.items)) {
@@ -28,7 +30,7 @@ function diffCourse(prev, cur, courseId) {
   }
 
   for (const [id, title] of Object.entries(cur.forums)) {
-    if (!(id in prev.forums)) add(`Nuevo aviso: "${title}"`, `/mod/forum/discuss.php?d=${id}`);
+    if (!(id in prev.forums)) add(`Nuevo aviso: "${title}"`, `/mod/forum/discuss.php?d=${id}`, cur.excerpts && cur.excerpts[id]);
   }
   return out;
 }
@@ -45,11 +47,13 @@ function diffAll(prevSnap, curSnap) {
 
 const textOf = c => (typeof c === 'string' ? c : c.text); // el historial anterior a la 1.2.0 solo guardaba texto
 
-// Texto plano (escritorio y ntfy). Con base (la dirección del campus) añade los enlaces: es para el móvil.
+// Texto plano (escritorio y ntfy). Con base (la dirección del campus) añade el texto de los avisos y los enlaces: es para el móvil.
 function formatMessage(groups, base) {
   return groups.map(g => `${g.course}\n`
     + (base && g.id ? `${base}/course/view.php?id=${g.id}\n` : '')
-    + g.changes.map(c => `• ${textOf(c)}` + (base && c.path ? `\n  ${base}${c.path}` : '')).join('\n')).join('\n\n');
+    + g.changes.map(c => `• ${textOf(c)}`
+      + (base && c.detail ? `\n  ${c.detail}` : '')
+      + (base && c.path ? `\n  ${base}${c.path}` : '')).join('\n')).join('\n\n');
 }
 
 // HTML de Telegram: cada cambio es un enlace. Todo el texto del campus se escapa.
@@ -57,7 +61,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 function formatTelegram(groups, base) {
   const link = (text, path) => (path ? `<a href="${esc(base + path)}">${esc(text)}</a>` : esc(text));
   return groups.map(g => `<b>${link(g.course, g.id && `/course/view.php?id=${g.id}`)}</b>\n`
-    + g.changes.map(c => `• ${link(textOf(c), c.path)}`).join('\n')).join('\n\n');
+    + g.changes.map(c => `• ${link(textOf(c), c.path)}` + (c.detail ? `\n  <i>${esc(c.detail)}</i>` : '')).join('\n')).join('\n\n');
 }
 
 module.exports = { diffCourse, diffAll, formatMessage, formatTelegram, esc };
