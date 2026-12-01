@@ -44,6 +44,10 @@ function render(s) {
   $('autostart').checked = c.openAtLogin;
 }
 
+// Cursos académicos plegados o desplegados a mano: se recuerda en este ordenador
+const loadOpenYears = () => { try { return JSON.parse(localStorage.getItem('openYears')) || {}; } catch { return {}; } };
+const saveOpenYears = o => { try { localStorage.setItem('openYears', JSON.stringify(o)); } catch { /* sin almacenamiento: no se recuerda */ } };
+
 function renderCourses(s) {
   const box = $('courses');
   if (!s.knownCourses.length) return;
@@ -52,17 +56,31 @@ function renderCourses(s) {
   for (const h of s.history) if (new Date(h.at) > weekAgo) h.groups.forEach(g => recent.add(g.course));
 
   box.replaceChildren();
-  let year;
-  for (const c of s.knownCourses) {
-    if (c.year !== year) { year = c.year; box.append(el('p', 'year', year || 'Otras')); }
-    const row = el('label', 'course');
-    const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
-    cb.checked = (s.config.courses || []).includes(c.id);
-    cb.addEventListener('change', saveCourses);
-    const bar = el('span', 'bar' + (recent.has(c.name) ? ' on' : ''));
-    bar.title = recent.has(c.name) ? 'Novedades esta semana' : '';
-    row.append(cb, el('span', null, c.name), bar);
-    box.append(row);
+  const watched = s.config.courses || [];
+  const years = [...new Set(s.knownCourses.map(c => c.year || 'Otras'))];
+  const latest = years.filter(y => y !== 'Otras').sort().pop();
+  const openYears = loadOpenYears();
+  for (const year of years) {
+    const list = s.knownCourses.filter(c => (c.year || 'Otras') === year);
+    const n = list.filter(c => watched.includes(c.id)).length;
+    // Por defecto: desplegado el curso más reciente y los que tengan alguna asignatura vigilada
+    const group = el('details', 'year-group');
+    group.open = year in openYears ? openYears[year] : (year === latest || n > 0);
+    const count = n ? `${n} de ${list.length} vigilada${list.length > 1 ? 's' : ''}` : `${list.length} asignatura${list.length > 1 ? 's' : ''}`;
+    const summary = el('summary', 'year', `${year} · ${count}`);
+    summary.addEventListener('click', () => { const o = loadOpenYears(); o[year] = !group.open; saveOpenYears(o); });
+    group.append(summary);
+    for (const c of list) {
+      const row = el('label', 'course');
+      const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
+      cb.checked = watched.includes(c.id);
+      cb.addEventListener('change', saveCourses);
+      const bar = el('span', 'bar' + (recent.has(c.name) ? ' on' : ''));
+      bar.title = recent.has(c.name) ? 'Novedades esta semana' : '';
+      row.append(cb, el('span', null, c.name), bar);
+      group.append(row);
+    }
+    box.append(group);
   }
 }
 
@@ -108,6 +126,15 @@ function saveCourses() {
   window.vigia.saveConfig({ courses: ids }).then(render);
 }
 
+// Pantalla de Ajustes: la tuerca de arriba cambia entre Ajustes y la pantalla principal (marcada mientras está abierta)
+$('settingsBtn').addEventListener('click', () => {
+  const open = $('settings').hidden;
+  $('settings').hidden = !open;
+  $('mainView').hidden = open;
+  const b = $('settingsBtn');
+  b.setAttribute('aria-pressed', String(open));
+  b.title = open ? 'Volver' : 'Ajustes';
+});
 $('check').addEventListener('click', () => window.vigia.checkNow());
 $('login').addEventListener('click', () => window.vigia.login());
 $('interval').addEventListener('change', e => window.vigia.saveConfig({ intervalMin: Number(e.target.value) }).then(render));

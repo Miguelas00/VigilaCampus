@@ -16,7 +16,8 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 1. Abre la app y pulsa **Iniciar sesión**. Entra con tu cuenta de la UCLM en la ventana que aparece. La app no ve ni guarda tu contraseña, solo la sesión, igual que un navegador.
 2. La primera revisión guarda una foto de referencia. A partir de ahí solo avisa de lo que cambie.
-3. En **Asignaturas vigiladas** salen marcadas las del curso más reciente. Puedes marcar o desmarcar las que quieras.
+3. En **Asignaturas vigiladas** salen marcadas las del curso más reciente. Puedes marcar o desmarcar las que quieras. Pulsa el nombre de un curso (por ejemplo "2025-26") para plegarlo o desplegarlo.
+   Los ajustes (Telegram, ntfy, cada cuánto revisar…) están en la **tuerca** de arriba a la derecha.
 4. Para recibir los avisos en el móvil por **Telegram** (recomendado):
    - En Telegram abre **@BotFather**, escribe `/newbot` y sigue los pasos (nombre y usuario del bot).
    - Copia el código que te da (algo como `123456789:AA...`) y pégalo en Ajustes, en "Código del bot".
@@ -45,6 +46,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.4.0**: los cursos de "Asignaturas vigiladas" se pueden plegar, y los ajustes tienen su propia pantalla (la tuerca de arriba).
 - **1.3.0**: los avisos de los foros traen el principio del mensaje, y hay horario de silencio en el móvil.
 - **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas). El instalador ya sustituye bien el programa aunque la app esté abierta.
 - **1.2.0**: enlace directo a cada novedad (material, aviso del foro o notas) en Telegram, ntfy y la ventana.

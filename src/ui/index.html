@@ -13,6 +13,10 @@
     <p id="status" class="status">Cargando…</p>
   </div>
   <div class="actions">
+    <button id="settingsBtn" class="ghost icon" title="Ajustes" aria-label="Ajustes" aria-pressed="false">
+      <!-- Tuerca (icono "settings" de Material Design, licencia Apache 2.0) -->
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+    </button>
     <button id="login" class="ghost">Iniciar sesión</button>
     <button id="check" class="primary">Revisar ahora</button>
   </div>
@@ -21,57 +25,10 @@
 <p id="alert" class="alert" hidden></p>
 <p id="update" class="alert info" hidden><span id="updateText"></span> <a href="#" id="updateLink">Descargar</a></p>
 
-<main class="grid">
+<main id="mainView" class="grid">
   <section class="panel courses">
     <h2>Asignaturas vigiladas</h2>
     <div id="courses" class="course-list"><p class="empty">Inicia sesión para ver tus asignaturas.</p></div>
-
-    <h2>Ajustes</h2>
-    <form id="settings" class="settings">
-      <label>Revisar cada
-        <select id="interval">
-          <option value="15">15 minutos</option><option value="30">30 minutos</option>
-          <option value="60">1 hora</option><option value="120">2 horas</option>
-          <option value="180">3 horas</option><option value="360">6 horas</option>
-        </select>
-      </label>
-      <label>Silencio en el móvil
-        <span class="row">
-          <select id="quietFrom"><option value="">Nunca</option></select>
-          <select id="quietTo"></select>
-        </span>
-      </label>
-      <p class="hint">Los avisos de esas horas te llegan juntos al acabar el silencio. En el ordenador se avisa siempre.</p>
-      <h3 class="sub">Avisos al móvil por Telegram</h3>
-      <ol class="steps hint">
-        <li>En Telegram abre <a href="#" id="botfatherLink">@BotFather</a>, escribe /newbot y sigue los pasos.</li>
-        <li>Copia el código que te da (empieza por números y dos puntos) y pégalo aquí.</li>
-        <li>Abre tu bot nuevo, escríbele "hola" y pulsa "Detectar mi chat".</li>
-      </ol>
-      <label>Código del bot
-        <span class="row">
-          <input id="tgToken" type="password" spellcheck="false" autocomplete="off" placeholder="123456789:AA…">
-          <button type="button" id="tgDetect" class="ghost small">Detectar mi chat</button>
-        </span>
-      </label>
-      <p id="tgStatus" class="hint"></p>
-
-      <h3 class="sub">Avisos al móvil por ntfy</h3>
-      <label>Tema de ntfy
-        <span class="row">
-          <input id="topic" type="text" spellcheck="false" placeholder="vacío = no usar ntfy">
-          <button type="button" id="newTopic" class="ghost small">Crear tema</button>
-        </span>
-      </label>
-      <p class="hint">Instala la app ntfy en el móvil, pulsa + y suscríbete a este mismo tema.
-        <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
-
-      <span class="row">
-        <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>
-        <span id="testResult" class="hint"></span>
-      </span>
-      <label class="check"><input id="autostart" type="checkbox"> Abrir al encender el ordenador</label>
-    </form>
   </section>
 
   <section class="panel feed">
@@ -79,6 +36,59 @@
     <ol id="history" class="history"><li class="empty">Todavía no hay revisiones.</li></ol>
   </section>
 </main>
+
+<form id="settings" class="settings-view" hidden>
+  <section class="panel settings general">
+    <h2>General</h2>
+    <label>Revisar cada
+      <select id="interval">
+        <option value="15">15 minutos</option><option value="30">30 minutos</option>
+        <option value="60">1 hora</option><option value="120">2 horas</option>
+        <option value="180">3 horas</option><option value="360">6 horas</option>
+      </select>
+    </label>
+    <label>Silencio en el móvil
+      <span class="row">
+        <select id="quietFrom"><option value="">Nunca</option></select>
+        <select id="quietTo"></select>
+      </span>
+    </label>
+    <p class="hint">Los avisos de esas horas te llegan juntos al acabar el silencio. En el ordenador se avisa siempre.</p>
+    <label class="check"><input id="autostart" type="checkbox"> Abrir al encender el ordenador</label>
+    <span class="row">
+      <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>
+      <span id="testResult" class="hint"></span>
+    </span>
+  </section>
+
+  <section class="panel settings telegram">
+    <h2>Avisos al móvil por Telegram</h2>
+    <ol class="steps hint">
+      <li>En Telegram abre <a href="#" id="botfatherLink">@BotFather</a>, escribe /newbot y sigue los pasos.</li>
+      <li>Copia el código que te da (empieza por números y dos puntos) y pégalo aquí.</li>
+      <li>Abre tu bot nuevo, escríbele "hola" y pulsa "Detectar mi chat".</li>
+    </ol>
+    <label>Código del bot
+      <span class="row">
+        <input id="tgToken" type="password" spellcheck="false" autocomplete="off" placeholder="123456789:AA…">
+        <button type="button" id="tgDetect" class="ghost small">Detectar mi chat</button>
+      </span>
+    </label>
+    <p id="tgStatus" class="hint"></p>
+  </section>
+
+  <section class="panel settings ntfy">
+    <h2>Avisos al móvil por ntfy</h2>
+    <label>Tema de ntfy
+      <span class="row">
+        <input id="topic" type="text" spellcheck="false" placeholder="vacío = no usar ntfy">
+        <button type="button" id="newTopic" class="ghost small">Crear tema</button>
+      </span>
+    </label>
+    <p class="hint">Instala la app ntfy en el móvil, pulsa + y suscríbete a este mismo tema.
+      <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
+  </section>
+</form>
 <script src="ui.js"></script>
 </body>
 </html>
