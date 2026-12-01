@@ -29,12 +29,12 @@ function diffCourse(prev, cur) {
   return out;
 }
 
-// Devuelve [{course, changes:[...]}] solo para las asignaturas con cambios.
+// Devuelve [{id, course, changes:[...]}] solo para las asignaturas con cambios.
 function diffAll(prevSnap, curSnap) {
   const res = [];
   for (const [id, cur] of Object.entries(curSnap)) {
     const changes = diffCourse(prevSnap && prevSnap[id], cur);
-    if (changes.length) res.push({ course: cur.name, changes });
+    if (changes.length) res.push({ id, course: cur.name, changes });
   }
   return res;
 }

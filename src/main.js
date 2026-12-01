@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, shell, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, shell, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -29,10 +29,21 @@ try {
 } catch { /* primera vez */ }
 state.running = false;
 
+// El código del bot se guarda cifrado con el sistema (DPAPI en Windows, llavero en Linux).
+// Si el sistema no puede cifrar (Linux sin llavero), se guarda como antes.
+function toDisk() {
+  const config = { ...state.config };
+  if (config.tgToken && safeStorage.isEncryptionAvailable()) {
+    config.tgTokenEnc = safeStorage.encryptString(config.tgToken).toString('base64');
+    config.tgToken = '';
+  }
+  return { ...state, config };
+}
+
 function save() {
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   // Primero a un archivo temporal y luego se renombra: si el equipo se apaga a mitad, estado.json sigue entero
-  fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(state, null, 1));
+  fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(toDisk(), null, 1));
   fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state', publicState());
 }
@@ -202,7 +213,7 @@ function applyOpenAtLogin() {
 }
 
 // ---------- Ventanas ----------
-let mainWin = null, loginWin = null, tray = null, quitting = false;
+let mainWin = null, loginWin = null, tray = null;
 
 function showWindow() {
   if (!mainWin || mainWin.isDestroyed()) {
@@ -214,7 +225,8 @@ function showWindow() {
     mainWin.loadFile(path.join(__dirname, 'ui', 'index.html'));
     mainWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWin.webContents.on('will-navigate', e => e.preventDefault());
-    mainWin.on('close', e => { if (!quitting) { e.preventDefault(); mainWin.hide(); } });
+    // Al cerrarla se destruye de verdad para liberar memoria; la app sigue en la bandeja y se vuelve a crear al abrirla
+    mainWin.on('closed', () => { mainWin = null; });
   }
   mainWin.show(); mainWin.focus();
 }
@@ -239,7 +251,7 @@ function buildTray() {
     { label: 'Abrir', click: showWindow },
     { label: 'Revisar ahora', click: () => check(true) },
     { type: 'separator' },
-    { label: 'Salir', click: () => { quitting = true; app.quit(); } },
+    { label: 'Salir', click: () => app.quit() },
   ]));
   tray.on('click', showWindow);
 }
@@ -252,6 +264,9 @@ ipcMain.handle('new-topic', () => 'vigia-' + crypto.randomBytes(12).toString('he
 ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los avisos llegarán así.'));
 ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));
 ipcMain.handle('open-botfather', () => shell.openExternal('https://t.me/BotFather'));
+ipcMain.handle('open-course', (_e, id) => {
+  if (/^\d+$/.test(String(id))) shell.openExternal(`${CAMPUS}/course/view.php?id=${id}`); // solo números: nunca otra web
+});
 // Busca el último chat que escribió al bot (el usuario le manda cualquier mensaje antes de pulsar el botón).
 ipcMain.handle('tg-detect', async () => {
   const c = state.config;
@@ -295,9 +310,14 @@ ipcMain.handle('save-config', (_e, cfg) => {
 // ---------- Arranque ----------
 app.on('second-instance', showWindow);
 app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
-app.on('before-quit', () => { quitting = true; });
 
 app.whenReady().then(() => {
+  // safeStorage solo funciona con la app lista. Si no se puede descifrar (otro usuario u otro PC), hay que volver a pegarlo.
+  if (state.config.tgTokenEnc) {
+    try { state.config.tgToken = safeStorage.decryptString(Buffer.from(state.config.tgTokenEnc, 'base64')); }
+    catch { state.config.tgChatId = ''; state.config.tgChatName = ''; } // sin código, la app pedirá configurarlo otra vez
+    delete state.config.tgTokenEnc;
+  }
   // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación…: se deniega todo
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   if (process.platform === 'win32') {

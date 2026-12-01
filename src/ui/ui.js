@@ -67,7 +67,15 @@ function renderHistory(history) {
     li.append(el('time', null, when(h.at)));
     if (h.note) li.append(el('p', 'note', h.note));
     for (const g of h.groups) {
-      li.append(el('h3', null, g.course));
+      const h3 = el('h3');
+      if (g.id) { // las novedades antiguas no guardaban el id: se quedan sin enlace
+        const a = el('a', null, g.course);
+        a.href = '#';
+        a.title = 'Abrir la asignatura en el navegador';
+        a.addEventListener('click', e => { e.preventDefault(); window.vigia.openCourse(g.id); });
+        h3.append(a);
+      } else h3.textContent = g.course;
+      li.append(h3);
       const ul = el('ul');
       g.changes.forEach(ch => ul.append(el('li', null, ch)));
       li.append(ul);

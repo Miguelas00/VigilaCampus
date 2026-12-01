@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('vigia', {
   testPush: () => ipcRenderer.invoke('test-push'),
   openNtfy: () => ipcRenderer.invoke('open-ntfy'),
   openBotFather: () => ipcRenderer.invoke('open-botfather'),
+  openCourse: id => ipcRenderer.invoke('open-course', id),
   tgDetect: () => ipcRenderer.invoke('tg-detect'),
   saveConfig: cfg => ipcRenderer.invoke('save-config', cfg),
   onState: cb => ipcRenderer.on('state', (_e, s) => cb(s)),
