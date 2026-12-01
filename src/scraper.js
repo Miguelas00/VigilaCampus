@@ -1,0 +1,114 @@
+// Estas funciones se ejecutan DENTRO de una página del campus (ventana oculta con la sesión del usuario),
+// por eso usan fetch y DOMParser del navegador. Solo leen, nunca envían formularios.
+
+// Lista las asignaturas de "Mis cursos" con el curso académico bajo el que aparecen (p. ej. "2026-27").
+async function discoverCourses() {
+  for (let i = 0; i < 20 && !document.querySelector('a[href*="course/view.php?id="]'); i++) {
+    await new Promise(r => setTimeout(r, 500));
+  }
+  const yearRe = /^\s*(20\d{2}\s*[-/]\s*\d{2,4})\s*$/;
+  const found = new Map();
+  let year = null;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+  for (let el = walker.currentNode; el; el = walker.nextNode()) {
+    if (el.children.length === 0 && yearRe.test(el.textContent)) year = el.textContent.trim().replace(/\s+/g, '');
+    if (el.tagName === 'A') {
+      const m = el.href.match(/course\/view\.php\?id=(\d+)/);
+      const name = el.textContent.replace(/\s+/g, ' ').trim();
+      if (m && name && !found.has(m[1])) found.set(m[1], { id: m[1], name, year });
+    }
+  }
+  return [...found.values()];
+}
+
+// Lee material (con subsecciones), calificaciones y avisos de cada asignatura.
+async function scrapeCourses(courseIds) {
+  const P = new DOMParser();
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  const textOf = (el, drop) => {
+    if (!el) return '';
+    const c = el.cloneNode(true);
+    c.querySelectorAll(drop).forEach(x => x.remove());
+    return clean(c.textContent);
+  };
+  const HIDDEN = '.accesshide, .sr-only, .visually-hidden';
+
+  async function get(url) {
+    const r = await fetch(url, { credentials: 'include' });
+    if (r.url.includes('/login/')) throw new Error('LOGIN');
+    if (!r.ok) throw new Error(`HTTP ${r.status} en ${url}`);
+    return P.parseFromString(await r.text(), 'text/html');
+  }
+
+  // Las subsecciones muestran "Actividades: N": se quita para que subir un archivo no parezca un cambio de nombre
+  const activityName = li => textOf(li.querySelector('.instancename') || li.querySelector('.activityname') || li, HIDDEN)
+    .replace(/\s*Actividades:\s*\d+\s*$/, '').slice(0, 150);
+  const sectionName = li => {
+    const s = li.closest('li.section, [data-for="section"]');
+    return s ? textOf(s.querySelector('.sectionname, h3'), HIDDEN) : '';
+  };
+
+  async function course(id) {
+    const items = {}, forums = {}, grades = {};
+    const forumModules = [];
+    const visited = new Set();
+
+    function collect(doc, secOverride) {
+      const subs = [];
+      for (const li of doc.querySelectorAll('li.activity')) {
+        const mod = li.id.replace('module-', '');
+        if (!mod || items[mod]) continue;
+        items[mod] = { sec: secOverride || sectionName(li), name: activityName(li) };
+        if (li.classList.contains('modtype_forum')) forumModules.push(mod);
+        if (li.classList.contains('modtype_subsection')) {
+          const a = li.querySelector('a[href*="section.php"]');
+          if (a) subs.push({ url: a.href, name: items[mod].name });
+        }
+      }
+      return subs;
+    }
+
+    const doc = await get(`/course/view.php?id=${id}`);
+    const name = clean(doc.title.replace(/^Curso:\s*/, '').replace(/\s*\|.*$/, ''));
+    let queue = collect(doc);
+    while (queue.length) { // subsecciones (pueden estar anidadas)
+      const s = queue.shift();
+      if (visited.has(s.url)) continue;
+      visited.add(s.url);
+      queue = queue.concat(collect(await get(s.url), s.name));
+    }
+
+    for (const mod of forumModules) {
+      const f = await get(`/mod/forum/view.php?id=${mod}`);
+      for (const a of f.querySelectorAll('a[href*="discuss.php?d="]')) {
+        const d = a.href.match(/d=(\d+)/)[1];
+        if (!(d in forums)) forums[d] = clean(a.textContent).slice(0, 150);
+      }
+    }
+
+    const g = await get(`/grade/report/user/index.php?id=${id}`);
+    for (const tr of g.querySelectorAll('table.user-grade tbody tr')) {
+      const th = tr.querySelector('th');
+      // .rowtitle tiene solo el nombre; sin ella se quita la etiqueta del tipo ("Tarea", "Cuestionario")
+      let key = (textOf(th && th.querySelector('.rowtitle'), HIDDEN) || textOf(th, HIDDEN + ', .text-uppercase')).slice(0, 120);
+      if (!key) continue;
+      const cell = tr.querySelector('td.column-grade') || tr.querySelectorAll('td')[1];
+      const value = textOf(cell, HIDDEN + ', .action-menu, .dropdown').replace(/\s*Acciones.*$/, '');
+      for (let n = 2; key in grades; n++) key = key.replace(/ #\d+$/, '') + ` #${n}`;
+      grades[key] = value;
+    }
+    return { name, items, grades, forums };
+  }
+
+  const result = {}, errors = {};
+  for (const id of courseIds) {
+    try { result[id] = await course(id); }
+    catch (e) {
+      if (e.message === 'LOGIN') return { login: true };
+      errors[id] = e.message;
+    }
+  }
+  return { result, errors };
+}
+
+module.exports = { discoverCourses, scrapeCourses };

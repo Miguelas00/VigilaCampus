@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>Vigía del Campus</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Vigía del Campus</h1>
+    <p id="status" class="status">Cargando…</p>
+  </div>
+  <div class="actions">
+    <button id="login" class="ghost">Iniciar sesión</button>
+    <button id="check" class="primary">Revisar ahora</button>
+  </div>
+</header>
+
+<p id="alert" class="alert" hidden></p>
+
+<main class="grid">
+  <section class="panel courses">
+    <h2>Asignaturas vigiladas</h2>
+    <div id="courses" class="course-list"><p class="empty">Inicia sesión para ver tus asignaturas.</p></div>
+
+    <h2>Ajustes</h2>
+    <form id="settings" class="settings">
+      <label>Revisar cada
+        <select id="interval">
+          <option value="15">15 minutos</option><option value="30">30 minutos</option>
+          <option value="60">1 hora</option><option value="120">2 horas</option>
+          <option value="180">3 horas</option><option value="360">6 horas</option>
+        </select>
+      </label>
+      <h3 class="sub">Avisos al móvil por Telegram</h3>
+      <ol class="steps hint">
+        <li>En Telegram abre <a href="#" id="botfatherLink">@BotFather</a>, escribe /newbot y sigue los pasos.</li>
+        <li>Copia el código que te da (empieza por números y dos puntos) y pégalo aquí.</li>
+        <li>Abre tu bot nuevo, escríbele "hola" y pulsa "Detectar mi chat".</li>
+      </ol>
+      <label>Código del bot
+        <span class="row">
+          <input id="tgToken" type="password" spellcheck="false" autocomplete="off" placeholder="123456789:AA…">
+          <button type="button" id="tgDetect" class="ghost small">Detectar mi chat</button>
+        </span>
+      </label>
+      <p id="tgStatus" class="hint"></p>
+
+      <h3 class="sub">Avisos al móvil por ntfy</h3>
+      <label>Tema de ntfy
+        <span class="row">
+          <input id="topic" type="text" spellcheck="false" placeholder="vacío = no usar ntfy">
+          <button type="button" id="newTopic" class="ghost small">Crear tema</button>
+        </span>
+      </label>
+      <p class="hint">Instala la app ntfy en el móvil, pulsa + y suscríbete a este mismo tema.
+        <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
+
+      <span class="row">
+        <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>
+        <span id="testResult" class="hint"></span>
+      </span>
+      <label class="check"><input id="autostart" type="checkbox"> Abrir al encender el ordenador</label>
+    </form>
+  </section>
+
+  <section class="panel feed">
+    <h2>Novedades</h2>
+    <ol id="history" class="history"><li class="empty">Todavía no hay revisiones.</li></ol>
+  </section>
+</main>
+<script src="ui.js"></script>
+</body>
+</html>

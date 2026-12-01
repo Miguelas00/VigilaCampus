@@ -1,0 +1,38 @@
+{
+  "name": "vigia-del-campus",
+  "productName": "Vigía del Campus",
+  "version": "1.0.0",
+  "description": "Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM",
+  "main": "src/main.js",
+  "author": "Miguel Ángel Cortés Verdú",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/diff.test.js test/scraper.test.js",
+    "dist:linux": "electron-builder --linux AppImage deb"
+  },
+  "build": {
+    "appId": "io.github.vigiadelcampus",
+    "files": [
+      "src/**",
+      "build/icon.png"
+    ],
+    "linux": {
+      "category": "Education",
+      "icon": "build/icon.png",
+      "maintainer": "Miguel Ángel Cortés Verdú",
+      "executableName": "vigia-del-campus"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false,
+      "executableName": "VigiaDelCampus"
+    },
+    "artifactName": "Vigia-del-Campus-${version}-${os}-${arch}.${ext}"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "jsdom": "^31.0.1"
+  }
+}

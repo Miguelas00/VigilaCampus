@@ -1,0 +1,75 @@
+// Prueba el lector con páginas que imitan el HTML real del Campus Virtual (Moodle 4.5).
+const test = require('node:test');
+const assert = require('node:assert');
+const { JSDOM } = require('jsdom');
+const { scrapeCourses, discoverCourses } = require('../src/scraper');
+
+const BASE = 'https://campusvirtual.uclm.es';
+const act = (id, type, name, extra = '') =>
+  `<li class="activity ${type} modtype_${type}" id="module-${id}"><span class="instancename">${name}<span class="accesshide"> Archivo</span></span>${extra}</li>`;
+
+const pages = {
+  '/course/view.php?id=1': `<title>Curso: PROGRAMACIÓN 26/27 | Campus Virtual</title>
+    <ul><li class="section" id="section-0"><h3 class="sectionname">General</h3><ul>
+      ${act(10, 'forum', 'Avisos')}
+      ${act(11, 'resource', 'Presentación')}
+      ${act(12, 'subsection', 'Apuntes Actividades: 16', `<a href="${BASE}/course/section.php?id=500">Ir a sección</a>`)}
+    </ul></li></ul>`,
+  '/course/section.php?id=500': `<ul>${act(20, 'resource', '01 Paradigmas')}
+      ${act(21, 'subsection', 'Extra', `<a href="${BASE}/course/section.php?id=501">x</a>`)}</ul>`,
+  '/course/section.php?id=501': `<ul>${act(30, 'resource', 'Anexo')}</ul>`,
+  '/mod/forum/view.php?id=10': `<a href="${BASE}/mod/forum/discuss.php?d=900">Comienzo de clases</a>
+      <a href="${BASE}/mod/forum/discuss.php?d=900">9 sept 2026</a>`,
+  '/grade/report/user/index.php?id=1': `<table class="user-grade"><tbody>
+      <tr><th><div><img alt="Tarea"></div><div><span class="d-block text-uppercase small">Tarea</span><div class="rowtitle"><a>Práctica 1</a></div></div></th><td>1</td><td class="column-grade">9,50 <div class="action-menu">Acciones Análisis</div></td></tr>
+      <tr><th>Examen</th><td>1</td><td class="column-grade">-</td></tr>
+      <tr><td>fila sin nombre</td></tr></tbody></table>`,
+};
+
+function setup(loggedOut = false) {
+  const dom = new JSDOM('', { url: BASE + '/my/' });
+  global.DOMParser = dom.window.DOMParser;
+  global.fetch = async url => {
+    const u = new URL(url, BASE);
+    const key = u.pathname + u.search;
+    if (loggedOut) return { url: BASE + '/login/index.php', ok: true, text: async () => '' };
+    if (!(key in pages)) return { url: u.href, ok: false, status: 404, text: async () => '' };
+    return { url: u.href, ok: true, text: async () => pages[key] };
+  };
+}
+
+test('lee material, subsecciones anidadas, avisos y notas', async () => {
+  setup();
+  const { result, errors } = await scrapeCourses(['1']);
+  assert.deepStrictEqual(errors, {});
+  const c = result['1'];
+  assert.strictEqual(c.name, 'PROGRAMACIÓN 26/27');
+  assert.deepStrictEqual(Object.keys(c.items).sort(), ['10', '11', '12', '20', '21', '30']);
+  assert.deepStrictEqual(c.items['11'], { sec: 'General', name: 'Presentación' });
+  assert.deepStrictEqual(c.items['20'], { sec: 'Apuntes', name: '01 Paradigmas' });
+  assert.deepStrictEqual(c.items['30'], { sec: 'Extra', name: 'Anexo' });
+  assert.deepStrictEqual(c.forums, { 900: 'Comienzo de clases' });
+  assert.deepStrictEqual(c.grades, { 'Práctica 1': '9,50', Examen: '-' });
+});
+
+test('si el campus pide iniciar sesión lo indica', async () => {
+  setup(true);
+  assert.deepStrictEqual(await scrapeCourses(['1']), { login: true });
+});
+
+test('una asignatura que falla no tumba las demás', async () => {
+  setup();
+  const { result, errors } = await scrapeCourses(['1', '2']);
+  assert.ok(result['1']);
+  assert.match(errors['2'], /HTTP 404/);
+});
+
+test('detecta asignaturas y su curso académico en "Mis cursos"', async () => {
+  const dom = new JSDOM(`<div><h3>2026-27</h3><a href="${BASE}/course/view.php?id=1">PROGRAMACIÓN</a>
+    <h3>2025-26</h3><a href="${BASE}/course/view.php?id=2">INFORMÁTICA</a></div>`, { url: BASE + '/my/' });
+  Object.assign(global, { document: dom.window.document, NodeFilter: dom.window.NodeFilter });
+  assert.deepStrictEqual(await discoverCourses(), [
+    { id: '1', name: 'PROGRAMACIÓN', year: '2026-27' },
+    { id: '2', name: 'INFORMÁTICA', year: '2025-26' },
+  ]);
+});

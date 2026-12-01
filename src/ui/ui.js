@@ -1,0 +1,119 @@
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const hhmm = iso => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const when = iso => new Date(iso).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+let state = null;
+
+function render(s) {
+  state = s;
+  $('check').disabled = s.running;
+  $('check').textContent = s.running ? 'Revisando…' : 'Revisar ahora';
+
+  let status = s.lastCheck ? `Revisado a las ${hhmm(s.lastCheck)}.` : 'Aún no se ha revisado.';
+  if (s.nextCheck && !s.running) status += ` Próxima revisión a las ${hhmm(s.nextCheck)}.`;
+  $('status').textContent = status;
+
+  const alert = $('alert');
+  alert.hidden = !(s.needsLogin || s.lastError);
+  alert.className = 'alert' + (s.needsLogin ? ' info' : '');
+  alert.textContent = s.needsLogin
+    ? 'La sesión del campus ha caducado. Pulsa "Iniciar sesión" y entra con tu cuenta de la UCLM.'
+    : (s.lastError || '');
+
+  renderCourses(s);
+  renderHistory(s.history);
+
+  const c = s.config;
+  $('interval').value = String(c.intervalMin);
+  if (document.activeElement !== $('topic')) $('topic').value = c.ntfyTopic;
+  if (document.activeElement !== $('tgToken')) $('tgToken').value = c.tgToken;
+  const tg = $('tgStatus');
+  tg.className = 'hint' + (c.tgChatId ? ' ok' : '');
+  tg.textContent = c.tgChatId
+    ? `Conectado al chat de ${c.tgChatName || 'Telegram'}. Los avisos llegarán ahí.`
+    : (c.tgToken ? 'Falta detectar tu chat.' : '');
+  $('autostart').checked = c.openAtLogin;
+}
+
+function renderCourses(s) {
+  const box = $('courses');
+  if (!s.knownCourses.length) return;
+  const recent = new Set();
+  const weekAgo = Date.now() - 7 * 864e5;
+  for (const h of s.history) if (new Date(h.at) > weekAgo) h.groups.forEach(g => recent.add(g.course));
+
+  box.replaceChildren();
+  let year;
+  for (const c of s.knownCourses) {
+    if (c.year !== year) { year = c.year; box.append(el('p', 'year', year || 'Otras')); }
+    const row = el('label', 'course');
+    const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
+    cb.checked = (s.config.courses || []).includes(c.id);
+    cb.addEventListener('change', saveCourses);
+    const bar = el('span', 'bar' + (recent.has(c.name) ? ' on' : ''));
+    bar.title = recent.has(c.name) ? 'Novedades esta semana' : '';
+    row.append(cb, el('span', null, c.name), bar);
+    box.append(row);
+  }
+}
+
+function renderHistory(history) {
+  const list = $('history');
+  if (!history.length) return;
+  list.replaceChildren();
+  for (const h of history) {
+    const li = el('li');
+    li.append(el('time', null, when(h.at)));
+    if (h.note) li.append(el('p', 'note', h.note));
+    for (const g of h.groups) {
+      li.append(el('h3', null, g.course));
+      const ul = el('ul');
+      g.changes.forEach(ch => ul.append(el('li', null, ch)));
+      li.append(ul);
+    }
+    list.append(li);
+  }
+}
+
+function saveCourses() {
+  const ids = [...document.querySelectorAll('#courses input:checked')].map(i => i.value);
+  window.vigia.saveConfig({ courses: ids }).then(render);
+}
+
+$('check').addEventListener('click', () => window.vigia.checkNow());
+$('login').addEventListener('click', () => window.vigia.login());
+$('interval').addEventListener('change', e => window.vigia.saveConfig({ intervalMin: Number(e.target.value) }).then(render));
+$('topic').addEventListener('change', e => window.vigia.saveConfig({ ntfyTopic: e.target.value }).then(render));
+$('autostart').addEventListener('change', e => window.vigia.saveConfig({ openAtLogin: e.target.checked }).then(render));
+$('newTopic').addEventListener('click', async () => {
+  const topic = await window.vigia.newTopic();
+  render(await window.vigia.saveConfig({ ntfyTopic: topic }));
+});
+$('tgToken').addEventListener('change', e => window.vigia.saveConfig({ tgToken: e.target.value }).then(s => {
+  render(s);
+  if (e.target.value.trim() && !s.config.tgToken) $('tgStatus').textContent = 'Ese código no parece válido. Cópialo entero desde BotFather.';
+}));
+$('tgDetect').addEventListener('click', async () => {
+  await window.vigia.saveConfig({ tgToken: $('tgToken').value }); // por si aún no se guardó
+  $('tgStatus').className = 'hint';
+  $('tgStatus').textContent = 'Comprobando…';
+  const r = await window.vigia.tgDetect();
+  if (r.error) $('tgStatus').textContent = r.error; else render(r.state);
+});
+$('botfatherLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openBotFather(); });
+$('testPush').addEventListener('click', async () => {
+  const out = $('testResult');
+  const c = state.config;
+  if (!c.ntfyTopic && !c.tgChatId) { out.textContent = 'Primero configura Telegram o ntfy.'; return; }
+  out.textContent = 'Enviando…';
+  try {
+    const errors = await window.vigia.testPush();
+    out.textContent = errors.length ? 'Falló: ' + errors.join('; ') : 'Enviado. Mira el móvil.';
+  } catch { out.textContent = 'No se pudo enviar. Revisa la conexión.'; }
+});
+$('ntfyLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openNtfy(); });
+$('settings').addEventListener('submit', e => e.preventDefault());
+
+window.vigia.onState(render);
+window.vigia.getState().then(render);
