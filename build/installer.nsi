@@ -4,7 +4,7 @@ Unicode true
 
 !define APPNAME "Vigía del Campus"
 !define EXE "VigiaDelCampus.exe"
-!define VERSION "1.0.1"
+!define VERSION "1.1.0"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VigiaDelCampus"
 
 Name "${APPNAME}"

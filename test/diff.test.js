@@ -52,4 +52,6 @@ test('diffAll agrupa y formatMessage da texto legible', () => {
   const groups = diffAll({ 7: base() }, cur);
   assert.strictEqual(groups[0].id, '7'); // para el enlace a la asignatura
   assert.strictEqual(formatMessage(groups), 'MEDIOS DE TRANSMISIÓN\n• Nuevo aviso: "Cambio de aula"');
+  assert.strictEqual(formatMessage(groups, 'https://campus'), // avisos al móvil: con el enlace
+    'MEDIOS DE TRANSMISIÓN\nhttps://campus/course/view.php?id=7\n• Nuevo aviso: "Cambio de aula"');
 });

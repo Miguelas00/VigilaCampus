@@ -4,8 +4,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { discoverCourses, scrapeCourses } = require('./scraper');
 const { diffAll, formatMessage } = require('./diff');
+const { parseVersion, isNewer } = require('./update');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
+const RELEASES = 'https://github.com/Miguelas00/VigilaCampus/releases';
 const MY_URL = CAMPUS + '/my/';
 const PARTITION = 'persist:campus';
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
@@ -22,6 +24,7 @@ let state = {
   config: { courses: null, intervalMin: 60, ntfyTopic: '', tgToken: '', tgChatId: '', tgChatName: '', openAtLogin: true },
   knownCourses: [], snapshot: null, history: [],
   lastCheck: null, lastError: null, needsLogin: false, running: false,
+  update: null, // versión nueva publicada en GitHub ("1.2.0"), si la hay
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -76,8 +79,10 @@ async function telegram(method, body) {
   return data.result;
 }
 
-const sendTelegram = (title, message) =>
-  telegram('sendMessage', { chat_id: state.config.tgChatId, text: `${title}\n\n${message}`.slice(0, 4000) });
+// Sin vista previa de los enlaces: sería la página de inicio de sesión del campus
+const sendTelegram = (title, message) => telegram('sendMessage', {
+  chat_id: state.config.tgChatId, text: `${title}\n\n${message}`.slice(0, 4000), link_preview_options: { is_disabled: true },
+});
 
 // Envía a todos los canales del móvil configurados. Devuelve los errores (vacío si todo fue bien).
 async function pushNotify(title, message) {
@@ -88,10 +93,24 @@ async function pushNotify(title, message) {
   return errors;
 }
 
-async function notifyAll(title, message) {
+// pushMessage: texto para el móvil (puede llevar enlaces); en el escritorio se usa message
+async function notifyAll(title, message, pushMessage = message) {
   desktopNotify(title, message.slice(0, 250));
-  const errors = await pushNotify(title, message);
+  const errors = await pushNotify(title, pushMessage);
   if (errors.length) state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
+}
+
+// ---------- Versión nueva ----------
+// Mira en GitHub si hay una versión más nueva. Solo lo avisa en la ventana: no descarga ni instala nada.
+async function checkUpdate() {
+  try {
+    const r = await net.fetch('https://api.github.com/repos/Miguelas00/VigilaCampus/releases/latest',
+      { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return;
+    const latest = parseVersion((await r.json()).tag_name);
+    state.update = latest && isNewer(latest, app.getVersion()) ? latest : null;
+    save();
+  } catch { /* sin conexión: se vuelve a mirar al día siguiente o al reiniciar */ }
 }
 
 // ---------- Revisión del campus ----------
@@ -164,7 +183,7 @@ async function check(manual = false) {
     } else if (groups.length) {
       state.history.unshift({ at: new Date().toISOString(), groups });
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
-      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups));
+      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), formatMessage(groups, CAMPUS));
     } else if (manual) {
       state.history.unshift({ at: new Date().toISOString(), groups: [], note: 'Sin novedades.' });
     }
@@ -264,6 +283,7 @@ ipcMain.handle('new-topic', () => 'vigia-' + crypto.randomBytes(12).toString('he
 ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los avisos llegarán así.'));
 ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));
 ipcMain.handle('open-botfather', () => shell.openExternal('https://t.me/BotFather'));
+ipcMain.handle('open-update', () => shell.openExternal(`${RELEASES}/latest`));
 ipcMain.handle('open-course', (_e, id) => {
   if (/^\d+$/.test(String(id))) shell.openExternal(`${CAMPUS}/course/view.php?id=${id}`); // solo números: nunca otra web
 });
@@ -335,6 +355,8 @@ app.whenReady().then(() => {
   if (!startHidden) showWindow();
   schedule();
   check();
+  checkUpdate();
+  setInterval(checkUpdate, 24 * 3600000); // una vez al día
   powerMonitor.on('resume', async () => {
     if (!state.lastCheck || Date.now() - new Date(state.lastCheck) > state.config.intervalMin * 60000) {
       await waitFor(15000); // al despertar, el Wi-Fi tarda unos segundos en reconectar

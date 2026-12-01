@@ -39,8 +39,11 @@ function diffAll(prevSnap, curSnap) {
   return res;
 }
 
-function formatMessage(groups) {
-  return groups.map(g => `${g.course}\n` + g.changes.map(c => `• ${c}`).join('\n')).join('\n\n');
+// Con base (la dirección del campus) añade el enlace de cada asignatura: es para los avisos al móvil.
+function formatMessage(groups, base) {
+  return groups.map(g => `${g.course}\n`
+    + (base && g.id ? `${base}/course/view.php?id=${g.id}\n` : '')
+    + g.changes.map(c => `• ${c}`).join('\n')).join('\n\n');
 }
 
 module.exports = { diffCourse, diffAll, formatMessage };

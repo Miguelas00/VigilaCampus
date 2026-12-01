@@ -21,6 +21,9 @@ function render(s) {
     ? 'La sesión del campus ha caducado. Pulsa "Iniciar sesión" y entra con tu cuenta de la UCLM.'
     : (s.lastError || '');
 
+  $('update').hidden = !s.update;
+  $('updateText').textContent = s.update ? `Hay una versión nueva de Vigía del Campus (${s.update}). Instálala encima: conservas tus ajustes.` : '';
+
   renderCourses(s);
   renderHistory(s.history);
 
@@ -121,6 +124,7 @@ $('testPush').addEventListener('click', async () => {
   } catch { out.textContent = 'No se pudo enviar. Revisa la conexión.'; }
 });
 $('ntfyLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openNtfy(); });
+$('updateLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openUpdate(); });
 $('settings').addEventListener('submit', e => e.preventDefault());
 
 window.vigia.onState(render);

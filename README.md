@@ -8,7 +8,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 **Windows:** descarga el instalador de la [última versión](https://github.com/Miguelas00/VigilaCampus/releases/latest) (`Vigia-del-Campus-<versión>-win-x64-Instalador.exe`, en "Assets") y ejecútalo.
 - Como la app no está firmada, Windows puede mostrar "Windows protegió su PC". Pulsa "Más información" y luego "Ejecutar de todas formas".
 - Se instala solo para tu usuario y no pide permisos de administrador.
-- **Para actualizar**, instala la versión nueva encima de la que tienes: se conservan tu sesión, tus ajustes y tus asignaturas. La app no se actualiza sola.
+- **Para actualizar**, instala la versión nueva encima de la que tienes: se conservan tu sesión, tus ajustes y tus asignaturas. La app no se actualiza sola, pero desde la 1.1.0 te avisa en la ventana cuando hay una versión nueva, con un enlace para descargarla.
 
 **Linux:** todavía no hay paquete publicado. Se puede generar desde el código con `npm run dist:linux` (AppImage y .deb), pero no está probado. En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator".
 
@@ -28,6 +28,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 - Revisa sola cada cierto tiempo (1 hora por defecto, se cambia en Ajustes) y también cuando pulsas **Revisar ahora**.
 - Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
+- Los avisos al móvil llevan el enlace de cada asignatura con novedades, para abrirla con un toque.
 - En "Novedades", pulsa el nombre de una asignatura para abrirla en el navegador.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
@@ -42,6 +43,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.1.0**: avisa en la ventana cuando hay una versión nueva, y los avisos al móvil llevan el enlace de la asignatura.
 - **1.0.1**: también funciona con el campus en inglés.
 - **1.0.0**: primera versión.
 
