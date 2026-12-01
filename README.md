@@ -28,8 +28,8 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 - Revisa sola cada cierto tiempo (1 hora por defecto, se cambia en Ajustes) y también cuando pulsas **Revisar ahora**.
 - Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
-- Los avisos al móvil llevan el enlace de cada asignatura con novedades, para abrirla con un toque.
-- En "Novedades", pulsa el nombre de una asignatura para abrirla en el navegador.
+- Cada novedad lleva su enlace directo: el material, el hilo del foro o tus notas. En Telegram se pulsa la propia novedad; en ntfy el enlace va debajo.
+- En "Novedades", pulsa el nombre de una asignatura o una novedad para abrirla en el navegador.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
 - Si el campus cierra la sesión, la app intenta volver a entrar con el botón de la cuenta UCLM, como harías tú. Si hace falta tu contraseña, te avisa para que pulses **Iniciar sesión**.
@@ -43,6 +43,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.2.0**: enlace directo a cada novedad (material, aviso del foro o notas) en Telegram, ntfy y la ventana.
 - **1.1.0**: avisa en la ventana cuando hay una versión nueva, y los avisos al móvil llevan el enlace de la asignatura.
 - **1.0.1**: también funciona con el campus en inglés.
 - **1.0.0**: primera versión.

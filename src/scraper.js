@@ -61,7 +61,9 @@ async function scrapeCourses(courseIds) {
       for (const li of doc.querySelectorAll('li.activity')) {
         const mod = li.id.replace('module-', '');
         if (!mod || items[mod]) continue;
-        items[mod] = { sec: secOverride || sectionName(li), name: activityName(li) };
+        // type (resource, forum, assign…) sirve para el enlace /mod/<type>/view.php?id=<mod>
+        const type = (li.className.match(/\bmodtype_([a-z0-9_]+)/) || [])[1];
+        items[mod] = { sec: secOverride || sectionName(li), name: activityName(li), ...(type && { type }) };
         if (li.classList.contains('modtype_forum')) forumModules.push(mod);
         if (li.classList.contains('modtype_subsection')) {
           const a = li.querySelector('a[href*="section.php"]');

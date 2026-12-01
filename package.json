@@ -1,7 +1,7 @@
 {
   "name": "vigia-del-campus",
   "productName": "Vigía del Campus",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM",
   "main": "src/main.js",
   "author": "Miguel Ángel Cortés Verdú",

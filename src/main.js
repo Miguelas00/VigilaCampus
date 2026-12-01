@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { discoverCourses, scrapeCourses } = require('./scraper');
-const { diffAll, formatMessage } = require('./diff');
+const { diffAll, formatMessage, formatTelegram, esc } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
@@ -79,24 +79,31 @@ async function telegram(method, body) {
   return data.result;
 }
 
-// Sin vista previa de los enlaces: sería la página de inicio de sesión del campus
-const sendTelegram = (title, message) => telegram('sendMessage', {
-  chat_id: state.config.tgChatId, text: `${title}\n\n${message}`.slice(0, 4000), link_preview_options: { is_disabled: true },
-});
+// Sin vista previa de los enlaces: sería la página de inicio de sesión del campus.
+// Con html (cambios enlazados) usa el formato HTML de Telegram; si no cabe en un mensaje, se envía el texto plano.
+function sendTelegram(title, message, html) {
+  const send = (text, parse_mode) => telegram('sendMessage', {
+    chat_id: state.config.tgChatId, text, parse_mode, link_preview_options: { is_disabled: true },
+  });
+  const rich = html && `<b>${esc(title)}</b>\n\n${html}`;
+  return rich && rich.length <= 4000 ? send(rich, 'HTML') : send(`${title}\n\n${message}`.slice(0, 4000));
+}
 
 // Envía a todos los canales del móvil configurados. Devuelve los errores (vacío si todo fue bien).
-async function pushNotify(title, message) {
+async function pushNotify(title, message, html) {
   const errors = [];
   const c = state.config;
   if (c.ntfyTopic) await sendNtfy(title, message).catch(e => errors.push('ntfy: ' + e.message));
-  if (c.tgToken && c.tgChatId) await sendTelegram(title, message).catch(e => errors.push('Telegram: ' + e.message));
+  if (c.tgToken && c.tgChatId) await sendTelegram(title, message, html).catch(e => errors.push('Telegram: ' + e.message));
   return errors;
 }
 
-// pushMessage: texto para el móvil (puede llevar enlaces); en el escritorio se usa message
-async function notifyAll(title, message, pushMessage = message) {
+// Con groups, el móvil recibe los enlaces (texto en ntfy, HTML en Telegram); el escritorio, solo el texto
+async function notifyAll(title, message, groups) {
   desktopNotify(title, message.slice(0, 250));
-  const errors = await pushNotify(title, pushMessage);
+  const errors = groups
+    ? await pushNotify(title, formatMessage(groups, CAMPUS), formatTelegram(groups, CAMPUS))
+    : await pushNotify(title, message);
   if (errors.length) state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
 }
 
@@ -183,7 +190,7 @@ async function check(manual = false) {
     } else if (groups.length) {
       state.history.unshift({ at: new Date().toISOString(), groups });
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
-      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), formatMessage(groups, CAMPUS));
+      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), groups);
     } else if (manual) {
       state.history.unshift({ at: new Date().toISOString(), groups: [], note: 'Sin novedades.' });
     }
@@ -284,8 +291,9 @@ ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los a
 ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));
 ipcMain.handle('open-botfather', () => shell.openExternal('https://t.me/BotFather'));
 ipcMain.handle('open-update', () => shell.openExternal(`${RELEASES}/latest`));
-ipcMain.handle('open-course', (_e, id) => {
-  if (/^\d+$/.test(String(id))) shell.openExternal(`${CAMPUS}/course/view.php?id=${id}`); // solo números: nunca otra web
+// Abre una página del campus en el navegador: solo rutas sencillas que empiezan por "/" y nunca otra web
+ipcMain.handle('open-campus', (_e, path) => {
+  if (typeof path === 'string' && /^\/(?!\/)[\w/.?=&-]*$/.test(path) && onCampus(CAMPUS + path)) shell.openExternal(CAMPUS + path);
 });
 // Busca el último chat que escribió al bot (el usuario le manda cualquier mensaje antes de pulsar el botón).
 ipcMain.handle('tg-detect', async () => {

@@ -1,30 +1,34 @@
-// Compara dos fotos de una asignatura y devuelve los cambios en texto.
-// Foto de una asignatura: { name, items: {idModulo: {sec, name}}, grades: {nombre: valor}, forums: {idDiscusion: titulo} }
+// Compara dos fotos de una asignatura y devuelve los cambios.
+// Foto de una asignatura: { name, items: {idModulo: {sec, name, type}}, grades: {nombre: valor}, forums: {idDiscusion: titulo} }
+// Cambio: { text, path }. path es la dirección dentro del campus para abrirlo (no hay si se eliminó).
 
 const isEmptyGrade = v => !v || v === '-';
+const modPath = (id, it) => (it.type ? `/mod/${it.type}/view.php?id=${id}` : undefined);
 
-function diffCourse(prev, cur) {
+function diffCourse(prev, cur, courseId) {
   const out = [];
+  const add = (text, path) => out.push(path ? { text, path } : { text });
   if (!prev) return out; // asignatura nueva en la lista: solo se toma como referencia
 
   for (const [id, it] of Object.entries(cur.items)) {
     const old = prev.items[id];
-    if (!old) out.push(`Nuevo: "${it.name}"${it.sec ? ` (${it.sec})` : ''}`);
-    else if (old.name !== it.name) out.push(`Cambia de nombre: "${old.name}" → "${it.name}"`);
+    if (!old) add(`Nuevo: "${it.name}"${it.sec ? ` (${it.sec})` : ''}`, modPath(id, it));
+    else if (old.name !== it.name) add(`Cambia de nombre: "${old.name}" → "${it.name}"`, modPath(id, it));
   }
   for (const [id, it] of Object.entries(prev.items)) {
-    if (!cur.items[id]) out.push(`Eliminado: "${it.name}"`);
+    if (!cur.items[id]) add(`Eliminado: "${it.name}"`);
   }
 
+  const grades = courseId && `/grade/report/user/index.php?id=${courseId}`;
   for (const [k, v] of Object.entries(cur.grades)) {
     const old = prev.grades[k];
     if (old === v || isEmptyGrade(v)) continue;
-    if (isEmptyGrade(old)) out.push(`Nota: ${k} = ${v}`);
-    else out.push(`Nota cambiada: ${k}: ${old} → ${v}`);
+    if (isEmptyGrade(old)) add(`Nota: ${k} = ${v}`, grades);
+    else add(`Nota cambiada: ${k}: ${old} → ${v}`, grades);
   }
 
   for (const [id, title] of Object.entries(cur.forums)) {
-    if (!(id in prev.forums)) out.push(`Nuevo aviso: "${title}"`);
+    if (!(id in prev.forums)) add(`Nuevo aviso: "${title}"`, `/mod/forum/discuss.php?d=${id}`);
   }
   return out;
 }
@@ -33,17 +37,27 @@ function diffCourse(prev, cur) {
 function diffAll(prevSnap, curSnap) {
   const res = [];
   for (const [id, cur] of Object.entries(curSnap)) {
-    const changes = diffCourse(prevSnap && prevSnap[id], cur);
+    const changes = diffCourse(prevSnap && prevSnap[id], cur, id);
     if (changes.length) res.push({ id, course: cur.name, changes });
   }
   return res;
 }
 
-// Con base (la dirección del campus) añade el enlace de cada asignatura: es para los avisos al móvil.
+const textOf = c => (typeof c === 'string' ? c : c.text); // el historial anterior a la 1.2.0 solo guardaba texto
+
+// Texto plano (escritorio y ntfy). Con base (la dirección del campus) añade los enlaces: es para el móvil.
 function formatMessage(groups, base) {
   return groups.map(g => `${g.course}\n`
     + (base && g.id ? `${base}/course/view.php?id=${g.id}\n` : '')
-    + g.changes.map(c => `• ${c}`).join('\n')).join('\n\n');
+    + g.changes.map(c => `• ${textOf(c)}` + (base && c.path ? `\n  ${base}${c.path}` : '')).join('\n')).join('\n\n');
 }
 
-module.exports = { diffCourse, diffAll, formatMessage };
+// HTML de Telegram: cada cambio es un enlace. Todo el texto del campus se escapa.
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function formatTelegram(groups, base) {
+  const link = (text, path) => (path ? `<a href="${esc(base + path)}">${esc(text)}</a>` : esc(text));
+  return groups.map(g => `<b>${link(g.course, g.id && `/course/view.php?id=${g.id}`)}</b>\n`
+    + g.changes.map(c => `• ${link(textOf(c), c.path)}`).join('\n')).join('\n\n');
+}
+
+module.exports = { diffCourse, diffAll, formatMessage, formatTelegram, esc };

@@ -61,6 +61,15 @@ function renderCourses(s) {
   }
 }
 
+// Enlace que abre una página del campus en el navegador
+function campusLink(text, path, title) {
+  const a = el('a', null, text);
+  a.href = '#';
+  a.title = title;
+  a.addEventListener('click', e => { e.preventDefault(); window.vigia.openCampus(path); });
+  return a;
+}
+
 function renderHistory(history) {
   const list = $('history');
   if (!history.length) return;
@@ -70,17 +79,18 @@ function renderHistory(history) {
     li.append(el('time', null, when(h.at)));
     if (h.note) li.append(el('p', 'note', h.note));
     for (const g of h.groups) {
+      // Las novedades antiguas no guardaban el id ni los enlaces: se muestran como texto
       const h3 = el('h3');
-      if (g.id) { // las novedades antiguas no guardaban el id: se quedan sin enlace
-        const a = el('a', null, g.course);
-        a.href = '#';
-        a.title = 'Abrir la asignatura en el navegador';
-        a.addEventListener('click', e => { e.preventDefault(); window.vigia.openCourse(g.id); });
-        h3.append(a);
-      } else h3.textContent = g.course;
+      h3.append(g.id ? campusLink(g.course, `/course/view.php?id=${g.id}`, 'Abrir la asignatura en el navegador') : g.course);
       li.append(h3);
       const ul = el('ul');
-      g.changes.forEach(ch => ul.append(el('li', null, ch)));
+      g.changes.forEach(ch => {
+        const item = el('li');
+        if (typeof ch === 'string') item.textContent = ch;
+        else if (!ch.path) item.textContent = ch.text;
+        else item.append(campusLink(ch.text, ch.path, 'Abrir en el navegador'));
+        ul.append(item);
+      });
       li.append(ul);
     }
     list.append(li);

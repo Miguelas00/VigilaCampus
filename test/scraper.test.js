@@ -45,9 +45,9 @@ test('lee material, subsecciones anidadas, avisos y notas', async () => {
   const c = result['1'];
   assert.strictEqual(c.name, 'PROGRAMACIÓN 26/27');
   assert.deepStrictEqual(Object.keys(c.items).sort(), ['10', '11', '12', '20', '21', '30']);
-  assert.deepStrictEqual(c.items['11'], { sec: 'General', name: 'Presentación' });
-  assert.deepStrictEqual(c.items['20'], { sec: 'Apuntes', name: '01 Paradigmas' });
-  assert.deepStrictEqual(c.items['30'], { sec: 'Extra', name: 'Anexo' });
+  assert.deepStrictEqual(c.items['11'], { sec: 'General', name: 'Presentación', type: 'resource' });
+  assert.deepStrictEqual(c.items['20'], { sec: 'Apuntes', name: '01 Paradigmas', type: 'resource' });
+  assert.deepStrictEqual(c.items['30'], { sec: 'Extra', name: 'Anexo', type: 'resource' });
   assert.deepStrictEqual(c.forums, { 900: 'Comienzo de clases' });
   assert.deepStrictEqual(c.grades, { 'Práctica 1': '9,50', Examen: '-' });
 });
@@ -78,9 +78,9 @@ test('también lee el campus en inglés', async () => {
   assert.deepStrictEqual(errors, {});
   const c = result['3'];
   assert.strictEqual(c.name, 'PROGRAMMING 26/27');
-  assert.deepStrictEqual(c.items['40'], { sec: 'General', name: 'Notes' });
-  assert.deepStrictEqual(c.items['41'], { sec: 'General', name: 'Lab: 2' }); // el contador solo se quita en subsecciones
-  assert.deepStrictEqual(c.items['50'], { sec: 'Notes', name: 'Unit 1' });
+  assert.deepStrictEqual(c.items['40'], { sec: 'General', name: 'Notes', type: 'subsection' });
+  assert.deepStrictEqual(c.items['41'], { sec: 'General', name: 'Lab: 2', type: 'resource' }); // el contador solo se quita en subsecciones
+  assert.deepStrictEqual(c.items['50'], { sec: 'Notes', name: 'Unit 1', type: 'resource' });
   assert.deepStrictEqual(c.grades, { 'Lab 1': '8.00' });
 });
 
