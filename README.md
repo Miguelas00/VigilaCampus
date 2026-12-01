@@ -1,15 +1,16 @@
 # Vigía del Campus
 
-App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros.
-No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del campus.
+App de escritorio para Windows que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros.
+No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del campus. Sirve con el campus en español o en inglés.
 
 ## Instalar
 
-**Windows:** ejecuta `Vigia-del-Campus-1.0.0-win-x64-Instalador.exe`. Como la app no está firmada, Windows puede mostrar "Windows protegió su PC". Pulsa "Más información" y luego "Ejecutar de todas formas". Se instala solo para tu usuario y no pide permisos de administrador.
+**Windows:** descarga el instalador de la [última versión](https://github.com/Miguelas00/VigilaCampus/releases/latest) (`Vigia-del-Campus-<versión>-win-x64-Instalador.exe`, en "Assets") y ejecútalo.
+- Como la app no está firmada, Windows puede mostrar "Windows protegió su PC". Pulsa "Más información" y luego "Ejecutar de todas formas".
+- Se instala solo para tu usuario y no pide permisos de administrador.
+- **Para actualizar**, instala la versión nueva encima de la que tienes: se conservan tu sesión, tus ajustes y tus asignaturas. La app no se actualiza sola.
 
-**Linux (Ubuntu, Debian…):** `sudo apt install ./Vigia-del-Campus-1.0.0-linux-amd64.deb`
-o, sin instalar, `chmod +x Vigia-del-Campus-1.0.0-linux-x86_64.AppImage` y ejecútalo.
-En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator".
+**Linux:** todavía no hay paquete publicado. Se puede generar desde el código con `npm run dist:linux` (AppImage y .deb), pero no está probado. En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator".
 
 ## Primeros pasos
 
@@ -21,11 +22,13 @@ En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator
    - Copia el código que te da (algo como `123456789:AA...`) y pégalo en Ajustes, en "Código del bot".
    - Abre tu bot nuevo en Telegram, escríbele "hola" y pulsa **Detectar mi chat**.
    - Comprueba que funciona con **Enviar prueba al móvil**.
-5. También puedes usar **ntfy** (o los dos a la vez): instala la app ntfy, pulsa **Crear tema** y suscríbete a ese tema en ntfy.
+5. También puedes usar **ntfy** (o los dos a la vez): instala la app ntfy, pulsa **Crear tema** y suscríbete a ese tema en ntfy. Si dejas el tema vacío, no se usa ntfy.
 
 ## Cómo funciona
 
 - Revisa sola cada cierto tiempo (1 hora por defecto, se cambia en Ajustes) y también cuando pulsas **Revisar ahora**.
+- Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
+- En "Novedades", pulsa el nombre de una asignatura para abrirla en el navegador.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
 - Si el campus cierra la sesión, la app intenta volver a entrar con el botón de la cuenta UCLM, como harías tú. Si hace falta tu contraseña, te avisa para que pulses **Iniciar sesión**.
@@ -33,9 +36,21 @@ En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator
 ## Privacidad
 
 - Tu sesión y la foto de tus asignaturas se guardan solo en tu ordenador.
-- Telegram: los avisos son mensajes privados de tu bot, solo los recibes tú. El código del bot se guarda en tu ordenador. No lo compartas, porque con él se puede escribir como tu bot.
+- Telegram: los avisos son mensajes privados de tu bot, solo los recibes tú. El código del bot se guarda cifrado en tu ordenador. No lo compartas, porque con él se puede escribir como tu bot.
 - ntfy: los avisos pasan por el servidor público ntfy.sh. Cualquiera que conozca el nombre del tema podría leerlos, por eso **Crear tema** genera un nombre aleatorio difícil de adivinar. No lo compartas.
+- Al desinstalar se conservan tus datos (`%APPDATA%\Vigía del Campus`) por si la vuelves a instalar. Si quieres borrarlo todo, elimina esa carpeta.
+
+## Versiones
+
+- **1.0.1**: también funciona con el campus en inglés.
+- **1.0.0**: primera versión.
 
 ## Para desarrolladores
 
-`npm install`, `npm start` y `npm test`. Los instaladores de Linux se generan con `npm run dist:linux`. El de Windows se genera con `npx electron-builder --win dir` y luego `makensis build/installer.nsi`.
+`npm install`, `npm start` y `npm test`. Los instaladores de Linux se generan con `npm run dist:linux`.
+
+El de Windows se genera en dos pasos (no hace falta instalar NSIS: se usa la copia que descarga electron-builder):
+1. `npx electron-builder --win nsis --x64 --config.electronDist=node_modules/electron/dist`. Termina con un error porque intenta usar `build/installer.nsi` como script propio, pero deja preparada la carpeta `dist/win-unpacked`, que es lo que hace falta.
+2. `makensis build/installer.nsi` (el `makensis.exe` está en `%LOCALAPPDATA%\electron-builder\Cache\nsis-…`). `build/installer.nsi` tiene que estar guardado en UTF-8 con BOM.
+
+Licencia MIT.
