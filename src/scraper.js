@@ -69,7 +69,8 @@ async function scrapeCourses(courseIds, knownForums = {}) {
         if (li.classList.contains('modtype_forum')) forumModules.push(mod);
         if (li.classList.contains('modtype_subsection')) {
           const a = li.querySelector('a[href*="section.php"]');
-          if (a) subs.push({ url: a.href, name: items[mod].name });
+          // Solo enlaces del propio campus: un enlace a otra web en la página del curso no se sigue
+          if (a && new URL(a.href).origin === location.origin) subs.push({ url: a.href, name: items[mod].name });
         }
       }
       return subs;

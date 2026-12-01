@@ -29,6 +29,7 @@ const pages = {
 function setup(loggedOut = false) {
   const dom = new JSDOM('', { url: BASE + '/my/' });
   global.DOMParser = dom.window.DOMParser;
+  global.location = dom.window.location; // el lector se ejecuta dentro de una página del campus
   global.fetch = async url => {
     const u = new URL(url, BASE);
     const key = u.pathname + u.search;
@@ -65,6 +66,20 @@ test('de los hilos nuevos lee el principio del mensaje (como en el foro real)', 
   assert.ok(nuevo.excerpts['900'].length <= 201 && nuevo.excerpts['900'].endsWith('…'));
   assert.deepStrictEqual((await scrapeCourses(['1'], { 1: ['900'] })).result['1'].excerpts, {}); // ya conocido
   assert.deepStrictEqual((await scrapeCourses(['1'])).result['1'].excerpts, {}); // sin foto anterior
+});
+
+test('no sigue una subsección que enlaza a otra web', async () => {
+  pages['/course/view.php?id=4'] = `<title>Curso: X | Campus Virtual</title><ul><li class="section"><h3 class="sectionname">General</h3><ul>
+    ${act(60, 'subsection', 'Raro', '<a href="https://otra-web.example/course/section.php?id=1">x</a>')}</ul></li></ul>`;
+  pages['/grade/report/user/index.php?id=4'] = '<table class="user-grade"><tbody></tbody></table>';
+  const pedidas = [];
+  setup();
+  const fetchCampus = global.fetch;
+  global.fetch = async url => { pedidas.push(new URL(url, BASE).origin); return fetchCampus(url); };
+  const { result, errors } = await scrapeCourses(['4']);
+  assert.deepStrictEqual(errors, {});
+  assert.deepStrictEqual(Object.keys(result['4'].items), ['60']); // la subsección se ve, pero no se entra
+  assert.ok(pedidas.every(o => o === BASE), 'solo se piden páginas del campus');
 });
 
 test('si el campus pide iniciar sesión lo indica', async () => {
