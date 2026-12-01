@@ -43,7 +43,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
-- **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas).
+- **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas). El instalador ya sustituye bien el programa aunque la app esté abierta.
 - **1.2.0**: enlace directo a cada novedad (material, aviso del foro o notas) en Telegram, ntfy y la ventana.
 - **1.1.0**: avisa en la ventana cuando hay una versión nueva, y los avisos al móvil llevan el enlace de la asignatura.
 - **1.0.1**: también funciona con el campus en inglés.

@@ -24,10 +24,33 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Spanish"
 
-Section "Instalar"
+; Cierra la app y espera hasta 30 s a que Windows suelte el .exe: justo después de cerrarse sigue
+; ocupado unos segundos y, mientras, no se puede sobrescribir ni borrar.
+!macro CloseApp ID
   nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  StrCpy $0 0
+  wait_${ID}:
+    IfFileExists "$INSTDIR\${EXE}" 0 free_${ID}
+    ClearErrors
+    FileOpen $1 "$INSTDIR\${EXE}" a
+    IfErrors 0 opened_${ID}
+    IntOp $0 $0 + 1
+    IntCmp $0 60 free_${ID}
+    Sleep 500
+    Goto wait_${ID}
+  opened_${ID}:
+    FileClose $1
+  free_${ID}:
+!macroend
+
+Section "Instalar"
+  !insertmacro CloseApp inst
+  ; Si aun así siguiera ocupado: un .exe en uso no se puede sobrescribir, pero sí renombrar
+  Delete "$INSTDIR\${EXE}.old"
+  Rename "$INSTDIR\${EXE}" "$INSTDIR\${EXE}.old"
   SetOutPath "$INSTDIR"
   File /r "..\dist\win-unpacked\*.*"
+  Delete /REBOOTOK "$INSTDIR\${EXE}.old"
   File "icon.ico"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon.ico"
@@ -40,7 +63,7 @@ Section "Instalar"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  !insertmacro CloseApp un
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.vigiadelcampus"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
