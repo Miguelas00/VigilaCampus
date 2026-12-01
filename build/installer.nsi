@@ -1,4 +1,4 @@
-; Instalador de Windows de Vigía del Campus (instalación para el usuario actual, sin permisos de administrador)
+﻿; Instalador de Windows de Vigía del Campus (instalación para el usuario actual, sin permisos de administrador)
 Unicode true
 !include "MUI2.nsh"
 
