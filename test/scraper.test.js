@@ -19,7 +19,8 @@ const pages = {
       ${act(21, 'subsection', 'Extra', `<a href="${BASE}/course/section.php?id=501">x</a>`)}</ul>`,
   '/course/section.php?id=501': `<ul>${act(30, 'resource', 'Anexo')}</ul>`,
   '/mod/forum/view.php?id=10': `<a href="${BASE}/mod/forum/discuss.php?d=900">Comienzo de clases</a>
-      <a href="${BASE}/mod/forum/discuss.php?d=900">9 sept 2026</a>`,
+      <a href="${BASE}/mod/forum/discuss.php?d=900">9 sept 2026</a>
+      <a href="${BASE}/mod/forum/discuss.php?d=">enlace roto</a>`,
   '/grade/report/user/index.php?id=1': `<table class="user-grade"><tbody>
       <tr><th><div><img alt="Tarea"></div><div><span class="d-block text-uppercase small">Tarea</span><div class="rowtitle"><a>Práctica 1</a></div></div></th><td>1</td><td class="column-grade">9,50 <div class="action-menu">Acciones Análisis</div></td></tr>
       <tr><th>Examen</th><td>1</td><td class="column-grade">-</td></tr>

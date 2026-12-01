@@ -89,8 +89,8 @@ async function scrapeCourses(courseIds, knownForums = {}) {
     for (const mod of forumModules) {
       const f = await get(`/mod/forum/view.php?id=${mod}`);
       for (const a of f.querySelectorAll('a[href*="discuss.php?d="]')) {
-        const d = a.href.match(/d=(\d+)/)[1];
-        if (!(d in forums)) forums[d] = clean(a.textContent).slice(0, 150);
+        const m = a.href.match(/[?&]d=(\d+)/); // solo el parámetro d, no el final de "id="
+        if (m && !(m[1] in forums)) forums[m[1]] = clean(a.textContent).slice(0, 150);
       }
     }
 

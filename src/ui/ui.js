@@ -53,7 +53,8 @@ function renderCourses(s) {
   if (!s.knownCourses.length) return;
   const recent = new Set();
   const weekAgo = Date.now() - 7 * 864e5;
-  for (const h of s.history) if (new Date(h.at) > weekAgo) h.groups.forEach(g => recent.add(g.course));
+  // Por id de la asignatura; el historial anterior a la 1.1.0 no lo guardaba y se compara por nombre
+  for (const h of s.history) if (new Date(h.at) > weekAgo) h.groups.forEach(g => recent.add(g.id || g.course));
 
   box.replaceChildren();
   const watched = s.config.courses || [];
@@ -75,8 +76,9 @@ function renderCourses(s) {
       const cb = el('input'); cb.type = 'checkbox'; cb.value = c.id;
       cb.checked = watched.includes(c.id);
       cb.addEventListener('change', saveCourses);
-      const bar = el('span', 'bar' + (recent.has(c.name) ? ' on' : ''));
-      bar.title = recent.has(c.name) ? 'Novedades esta semana' : '';
+      const hasNews = recent.has(c.id) || recent.has(c.name);
+      const bar = el('span', 'bar' + (hasNews ? ' on' : ''));
+      bar.title = hasNews ? 'Novedades esta semana' : '';
       row.append(cb, el('span', null, c.name), bar);
       group.append(row);
     }

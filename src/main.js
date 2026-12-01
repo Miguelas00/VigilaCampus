@@ -109,7 +109,11 @@ async function sendPush(title, message, groups) {
     ? await pushNotify(title, formatMessage(groups, CAMPUS), formatTelegram(groups, CAMPUS))
     : await pushNotify(title, message);
   if (errors.length) state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
+  return errors;
 }
+
+// Canales del móvil configurados (para saber si un envío no llegó a ninguno)
+const pushChannels = () => (state.config.ntfyTopic ? 1 : 0) + (state.config.tgToken && state.config.tgChatId ? 1 : 0);
 
 const quietNow = () => isQuiet(new Date().getHours(), state.config.quietFrom, state.config.quietTo);
 
@@ -120,18 +124,31 @@ async function notifyAll(title, message, groups) {
   else await sendPush(title, message, groups);
 }
 
-// Al acabar el silencio envía lo guardado: todas las novedades juntas en un aviso, y los demás avisos aparte
+// Al acabar el silencio envía lo guardado: todas las novedades juntas en un aviso, y los demás avisos aparte.
+// Si un envío no llega a ningún canal (por ejemplo, sin conexión), se vuelve a guardar y se reintenta a los 5 min.
+// Si llega a alguno, no se repite, para no enviarlo dos veces por el canal que sí funcionó.
+let flushing = false;
 async function flushPending() {
-  if (!state.pending.length || quietNow()) return;
+  if (flushing || !state.pending.length || quietNow()) return;
+  flushing = true;
   const items = state.pending;
   state.pending = [];
-  const groups = items.flatMap(i => i.groups || []);
-  if (groups.length) {
-    const total = groups.reduce((n, g) => n + g.changes.length, 0);
-    await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, formatMessage(groups), groups);
+  const failed = [];
+  const lost = errors => errors.length > 0 && errors.length === pushChannels();
+  try {
+    const withGroups = items.filter(i => i.groups);
+    const groups = withGroups.flatMap(i => i.groups);
+    if (groups.length) {
+      const total = groups.reduce((n, g) => n + g.changes.length, 0);
+      const errors = await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, formatMessage(groups), groups);
+      if (lost(errors)) failed.push(...withGroups);
+    }
+    for (const i of items) if (!i.groups && lost(await sendPush(i.title, i.message))) failed.push(i);
+  } finally {
+    state.pending = failed.concat(state.pending); // lo que se haya guardado mientras tanto va detrás
+    flushing = false;
+    save();
   }
-  for (const i of items) if (!i.groups) await sendPush(i.title, i.message);
-  save();
 }
 
 // ---------- Versión nueva ----------
@@ -388,9 +405,11 @@ app.whenReady().then(() => {
     app.setAppUserModelId(AUMID);
     // Windows solo muestra notificaciones si el acceso directo del menú Inicio lleva este mismo id
     if (app.isPackaged) {
-      shell.writeShortcutLink(
-        path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Vigía del Campus.lnk'),
-        { target: process.execPath, appUserModelId: AUMID, icon: path.join(path.dirname(process.execPath), 'icon.ico'), iconIndex: 0 });
+      try {
+        shell.writeShortcutLink(
+          path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Vigía del Campus.lnk'),
+          { target: process.execPath, appUserModelId: AUMID, icon: path.join(path.dirname(process.execPath), 'icon.ico'), iconIndex: 0 });
+      } catch { /* sin el acceso directo la app funciona igual; solo podrían no verse las notificaciones */ }
     }
   }
   buildTray();
