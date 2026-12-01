@@ -40,9 +40,12 @@ async function scrapeCourses(courseIds) {
     return P.parseFromString(await r.text(), 'text/html');
   }
 
-  // Las subsecciones muestran "Actividades: N": se quita para que subir un archivo no parezca un cambio de nombre
-  const activityName = li => textOf(li.querySelector('.instancename') || li.querySelector('.activityname') || li, HIDDEN)
-    .replace(/\s*Actividades:\s*\d+\s*$/, '').slice(0, 150);
+  // Las subsecciones muestran un contador ("Actividades: N", "Activities: N" según el idioma del campus):
+  // se quita para que subir un archivo no parezca un cambio de nombre
+  const activityName = li => {
+    const name = textOf(li.querySelector('.instancename') || li.querySelector('.activityname') || li, HIDDEN);
+    return (li.classList.contains('modtype_subsection') ? name.replace(/\s*[^\s:]+:\s*\d+\s*$/, '') : name).slice(0, 150);
+  };
   const sectionName = li => {
     const s = li.closest('li.section, [data-for="section"]');
     return s ? textOf(s.querySelector('.sectionname, h3'), HIDDEN) : '';
@@ -69,7 +72,7 @@ async function scrapeCourses(courseIds) {
     }
 
     const doc = await get(`/course/view.php?id=${id}`);
-    const name = clean(doc.title.replace(/^Curso:\s*/, '').replace(/\s*\|.*$/, ''));
+    const name = clean(doc.title.replace(/^(Curso|Course):\s*/, '').replace(/\s*\|.*$/, '')); // campus en español o inglés
     let queue = collect(doc);
     while (queue.length) { // subsecciones (pueden estar anidadas)
       const s = queue.shift();
@@ -93,7 +96,7 @@ async function scrapeCourses(courseIds) {
       let key = (textOf(th && th.querySelector('.rowtitle'), HIDDEN) || textOf(th, HIDDEN + ', .text-uppercase')).slice(0, 120);
       if (!key) continue;
       const cell = tr.querySelector('td.column-grade') || tr.querySelectorAll('td')[1];
-      const value = textOf(cell, HIDDEN + ', .action-menu, .dropdown').replace(/\s*Acciones.*$/, '');
+      const value = textOf(cell, HIDDEN + ', .action-menu, .dropdown').replace(/\s*(Acciones|Actions).*$/, '');
       for (let n = 2; key in grades; n++) key = key.replace(/ #\d+$/, '') + ` #${n}`;
       grades[key] = value;
     }

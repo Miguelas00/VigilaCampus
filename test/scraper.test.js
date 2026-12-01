@@ -64,6 +64,26 @@ test('una asignatura que falla no tumba las demás', async () => {
   assert.match(errors['2'], /HTTP 404/);
 });
 
+test('también lee el campus en inglés', async () => {
+  pages['/course/view.php?id=3'] = `<title>Course: PROGRAMMING 26/27 | Campus Virtual</title>
+    <ul><li class="section"><h3 class="sectionname">General</h3><ul>
+      ${act(40, 'subsection', 'Notes Activities: 4', `<a href="${BASE}/course/section.php?id=600">Go</a>`)}
+      ${act(41, 'resource', 'Lab: 2')}
+    </ul></li></ul>`;
+  pages['/course/section.php?id=600'] = `<ul>${act(50, 'resource', 'Unit 1')}</ul>`;
+  pages['/grade/report/user/index.php?id=3'] = `<table class="user-grade"><tbody>
+      <tr><th><div class="rowtitle"><a>Lab 1</a></div></th><td>1</td><td class="column-grade">8.00 Actions Analysis</td></tr></tbody></table>`;
+  setup();
+  const { result, errors } = await scrapeCourses(['3']);
+  assert.deepStrictEqual(errors, {});
+  const c = result['3'];
+  assert.strictEqual(c.name, 'PROGRAMMING 26/27');
+  assert.deepStrictEqual(c.items['40'], { sec: 'General', name: 'Notes' });
+  assert.deepStrictEqual(c.items['41'], { sec: 'General', name: 'Lab: 2' }); // el contador solo se quita en subsecciones
+  assert.deepStrictEqual(c.items['50'], { sec: 'Notes', name: 'Unit 1' });
+  assert.deepStrictEqual(c.grades, { 'Lab 1': '8.00' });
+});
+
 test('detecta asignaturas y su curso académico en "Mis cursos"', async () => {
   const dom = new JSDOM(`<div><h3>2026-27</h3><a href="${BASE}/course/view.php?id=1">PROGRAMACIÓN</a>
     <h3>2025-26</h3><a href="${BASE}/course/view.php?id=2">INFORMÁTICA</a></div>`, { url: BASE + '/my/' });
