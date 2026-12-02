@@ -1,6 +1,6 @@
 # Vigía del Campus
 
-App de escritorio para Windows que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros.
+App de escritorio para Windows que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros. Además, te recuerda las entregas que tienes pendientes.
 No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del campus. Sirve con el campus en español o en inglés.
 
 ## Instalar
@@ -31,6 +31,8 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
 - Cada novedad lleva su enlace directo: el material, el hilo del foro o tus notas. En Telegram se pulsa la propia novedad; en ntfy el enlace va debajo.
 - Los avisos nuevos de los foros traen el principio del mensaje del profesor, para saber de qué va sin abrirlo.
+- **Recordatorio de entregas**: lee las entregas del calendario del campus y te avisa **1 día y 2 horas antes** de cada tarea o cuestionario que aún no hayas entregado. Si el aviso cae en tu horario de silencio, te llega justo antes de que empiece. Si un profesor cambia la fecha de una entrega, también te avisa.
+- En **Próximas entregas**, encima de "Novedades", salen primero las pendientes (en rojo las que vencen en menos de 24 horas) y después las ya entregadas, en gris. Pulsa una para abrir la tarea en el navegador. Que ya la has entregado lo sabe en la siguiente revisión: si entregas a última hora, puede llegarte igual el aviso de las 2 horas.
 - **Silencio en el móvil** (en Ajustes): elige unas horas, por ejemplo de 0:00 a 8:00, en las que no te escriba al móvil. Lo que llegue en ese tiempo te llega junto al acabar. En el ordenador se avisa siempre.
 - En "Novedades", pulsa el nombre de una asignatura o una novedad para abrirla en el navegador.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
@@ -46,6 +48,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.5.0**: recordatorio de entregas 1 día y 2 horas antes, y lista de "Próximas entregas". Arreglado que a veces dejara de revisar cada hora si la conexión se quedaba colgada.
 - **1.4.0**: los cursos de "Asignaturas vigiladas" se pueden plegar, y los ajustes tienen su propia pantalla (la tuerca de arriba).
 - **1.3.0**: los avisos de los foros traen el principio del mensaje, y hay horario de silencio en el móvil.
 - **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas). El instalador ya sustituye bien el programa aunque la app esté abierta.
