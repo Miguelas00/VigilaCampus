@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('vigia', {
   getState: () => ipcRenderer.invoke('get-state'),
   checkNow: () => ipcRenderer.invoke('check-now'),
+  markRead: () => ipcRenderer.invoke('mark-read'),
   login: () => ipcRenderer.invoke('login'),
   newTopic: () => ipcRenderer.invoke('new-topic'),
   testPush: () => ipcRenderer.invoke('test-push'),

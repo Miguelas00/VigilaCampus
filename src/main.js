@@ -6,8 +6,11 @@ const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
 const { isQuiet } = require('./quiet');
+const { addAwake, isStale, addLog } = require('./health');
+const { courseView } = require('./curso');
+const { guideCode, fetchGuide, partsKey } = require('./guias');
 const {
-  pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups,
+  pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups, undatedDeadlines,
   isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
 } = require('./deadlines');
 
@@ -39,6 +42,9 @@ let state = {
   deadlines: [], // entregas próximas del calendario: {id, name, course, courseId, path, at, done}
   reminded: {}, // recordatorios ya enviados de cada entrega: {id: ['1d', '2h']}
   lastWeekly: null, // lunes ("YYYY-MM-DD") de la última semana con resumen enviado
+  checkLog: [], // últimas revisiones: {at, secs, status, manual?, detail?, next?}
+  seenAt: null, // hora de "Marcar como leído" en Novedades
+  guides: {}, // guía docente de cada asignatura vigilada: {id: {code, year, name, parts, criteria, fetchedAt}}
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -64,7 +70,24 @@ function save() {
   fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state', publicState());
 }
-const publicState = () => ({ ...state, snapshot: undefined, nextCheck: nextCheckAt });
+// "Mi curso": horario, fechas y evaluación de cada asignatura, en curso.json junto al estado. No lo escribe la app:
+// se prepara a mano a partir de las planificaciones y presentaciones de los profesores. Se relee si cambia.
+const COURSE_FILE = path.join(app.getPath('userData'), 'curso.json');
+let courseInfo = { mtime: 0, data: null };
+function loadCourseInfo() {
+  try {
+    const mtime = fs.statSync(COURSE_FILE).mtimeMs;
+    if (mtime !== courseInfo.mtime) courseInfo = { mtime, data: JSON.parse(fs.readFileSync(COURSE_FILE, 'utf8')) };
+  } catch { courseInfo = { mtime: 0, data: null }; } // sin archivo o mal escrito: no hay panel
+  return courseInfo.data;
+}
+
+// undated: tareas sin fecha en el campus y sin entregar, para "Próximas entregas" (sin recordatorios)
+const publicState = () => {
+  const inCalendar = new Set(state.deadlines.map(d => d.path));
+  const undated = undatedDeadlines(state.snapshot, Date.now()).filter(d => !inCalendar.has(d.path));
+  return { ...state, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides) };
+};
 
 // ---------- Avisos ----------
 // Abre una página del campus en el navegador: solo rutas sencillas que empiezan por "/" y nunca otra web
@@ -199,6 +222,40 @@ async function checkUpdate() {
   } catch { /* sin conexión: se vuelve a mirar al día siguiente o al reiniciar */ }
 }
 
+// ---------- Guías docentes ----------
+// Cómo se evalúa cada asignatura vigilada, sacado de su guía docente (src/guias.js). Al arrancar y una vez al día:
+// así sale sola la del cuatrimestre siguiente, y si un profesor cambia los porcentajes de la guía, se avisa.
+async function getJson(url) {
+  const r = await net.fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(NET_TIMEOUT) });
+  if (!r.ok) throw new Error(`Planea respondió ${r.status}`);
+  return r.json();
+}
+let fetchingGuides = false;
+async function updateGuides() {
+  if (fetchingGuides) return;
+  fetchingGuides = true;
+  try {
+    const watched = state.config.courses || [];
+    const guides = {}, changed = [];
+    for (const c of state.knownCourses) {
+      const code = watched.includes(c.id) && c.year && guideCode(c.name);
+      if (!code) continue;
+      const old = state.guides[c.id];
+      try {
+        const g = await fetchGuide(getJson, code, c.year);
+        if (!g) continue; // guía sin publicar
+        if (old && old.year === g.year && partsKey(old) !== partsKey(g)) changed.push(g.name);
+        guides[c.id] = { ...g, fetchedAt: new Date().toISOString() };
+      } catch { if (old) guides[c.id] = old; } // sin conexión: se queda la que había
+    }
+    state.guides = guides;
+    save();
+    if (changed.length) await notifyAll('Vigía del Campus', `Ha cambiado la evaluación en la guía docente de ${changed.join(', ')}. Míralo en "Mi curso".`);
+  } finally {
+    fetchingGuides = false;
+  }
+}
+
 // ---------- Revisión del campus ----------
 const waitFor = ms => new Promise(r => setTimeout(r, ms));
 // Dominio exacto: "https://campusvirtual.uclm.es.otro-sitio.com" no cuenta como campus
@@ -254,12 +311,17 @@ async function runCheck(win, manual, ctx) {
     state.knownCourses = known;
     if (!state.config.courses && state.knownCourses.length) state.config.courses = defaultCourses(state.knownCourses);
     if (!state.config.courses) throw new Error('no se encontraron asignaturas en "Mis cursos"');
+    if (!Object.keys(state.guides).length) updateGuides(); // primera vez: no esperar al día siguiente
 
     // Hilos que ya se conocían: de los demás (los nuevos) se lee el principio del mensaje para el aviso
-    const knownForums = {};
-    for (const [id, c] of Object.entries(state.snapshot || {})) knownForums[id] = Object.keys(c.forums);
+    // Y las tareas sin fecha ya entregadas, para no volver a abrir su página
+    const knownForums = {}, knownDone = [];
+    for (const [id, c] of Object.entries(state.snapshot || {})) {
+      knownForums[id] = Object.keys(c.forums);
+      for (const [mod, it] of Object.entries(c.items)) if (it.done) knownDone.push(mod);
+    }
     const res = await win.webContents.executeJavaScript(
-      `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)})`);
+      `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)}, ${JSON.stringify(knownDone)})`);
     if (ctx.cancelled) return;
     if (res.login) return await sessionExpired();
 
@@ -275,7 +337,11 @@ async function runCheck(win, manual, ctx) {
       snapshot[id] = c; // si una falla, se queda su foto anterior
     }
     const groups = firstRun ? [] : diffAll(state.snapshot, res.result);
+    const undatedBefore = datedUndated();
     state.snapshot = snapshot;
+    // El profesor cambió la fecha escrita en la tarea: se avisa igual que si cambia en el calendario
+    await notifyDateChanges(dateChanges(undatedBefore, datedUndated(), Date.now()), Date.now());
+    if (ctx.cancelled) return;
 
     const errs = Object.entries(res.errors).filter(([id]) => activeCourses.includes(id));
     if (errs.length) state.lastError = `No se pudieron leer ${errs.length} asignatura(s): ${errs.map(e => e[1]).join('; ')}`;
@@ -303,27 +369,40 @@ async function runCheck(win, manual, ctx) {
     }
 }
 
+// Tareas sin fecha en el campus que la llevan en el título o en la descripción (y no están en el calendario).
+// Tienen recordatorios, resumen semanal y aviso de cambio de fecha como las del calendario (ids "m<módulo>").
+function datedUndated(now = Date.now()) {
+  const inCalendar = new Set(state.deadlines.map(d => d.path));
+  return undatedDeadlines(state.snapshot, now).filter(d => d.at && !inCalendar.has(d.path));
+}
+const allDeadlines = (now = Date.now()) => state.deadlines.concat(datedUndated(now));
+
+// Aviso de entregas que cambian de fecha. Sus recordatorios vuelven a empezar.
+async function notifyDateChanges(changed, now) {
+  if (!changed.length) return;
+  for (const d of changed) delete state.reminded[d.id];
+  // Si la nueva fecha ya entra en el plazo de un recordatorio, este aviso de cambio cuenta por él (evita doble aviso)
+  for (const r of dueReminders(changed, {}, now, state.config.quietFrom, state.config.quietTo, state.config.reminders)) {
+    state.reminded[r.deadline.id] = r.kinds;
+  }
+  const ref = quietNow() ? null : now; // si se guarda hasta mañana, fecha explícita para que "mañana" no quede desfasado
+  const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, ref)}` })));
+  const expiresAt = Math.max(...changed.map(d => d.at));
+  await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega',
+    formatMessage(groups), groups, { kind: 'deadline', expiresAt });
+}
+
 // Actualiza state.deadlines con los eventos leídos del calendario y avisa si cambia alguna fecha.
 async function applyDeadlines(events) {
   const now = Date.now();
   deadlinesFreshAt = now;
   const fresh = pickDeadlines(events, state.config.courses || [], CAMPUS);
   const changed = dateChanges(state.deadlines, fresh, now);
-  // Se olvidan los recordatorios de lo que ya no está y de lo que cambió de fecha (vuelven a empezar)
-  state.reminded = Object.fromEntries(Object.entries(state.reminded)
-    .filter(([id]) => fresh.some(d => d.id === id) && !changed.some(d => d.id === id)));
   state.deadlines = fresh;
-  if (changed.length) {
-    // Si la nueva fecha ya entra en el plazo de un recordatorio, este aviso de cambio cuenta por él (evita doble aviso)
-    for (const r of dueReminders(changed, {}, now, state.config.quietFrom, state.config.quietTo, state.config.reminders)) {
-      state.reminded[r.deadline.id] = r.kinds;
-    }
-    const ref = quietNow() ? null : now; // si se guarda hasta mañana, fecha explícita para que "mañana" no quede desfasado
-    const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, ref)}` })));
-    const expiresAt = Math.max(...changed.map(d => d.at));
-    await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega',
-      formatMessage(groups), groups, { kind: 'deadline', expiresAt });
-  }
+  // Se olvidan los recordatorios de lo que ya no está (las tareas con fecha en la descripción siguen)
+  const keep = new Set(allDeadlines(now).map(d => d.id));
+  state.reminded = Object.fromEntries(Object.entries(state.reminded).filter(([id]) => keep.has(id)));
+  await notifyDateChanges(changed, now);
 }
 
 // Lee el calendario del campus (una petición, sin releer las asignaturas) con límite de 25 s.
@@ -365,7 +444,7 @@ async function remindDeadlines(skipRefresh = false) {
   reminding = true;
   try {
     let now = Date.now();
-    let due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
+    let due = dueReminders(allDeadlines(now), state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
     if (!due.length) return;
 
     // Antes de un aviso de última hora (<= 3 h), comprueba si ya se ha entregado (salvo calendario reciente o sin red)
@@ -379,7 +458,7 @@ async function remindDeadlines(skipRefresh = false) {
       }
       // Recalcula siempre tras la espera (pudo terminar un check(), cambiar ajustes o vencer la entrega)
       now = Date.now();
-      due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
+      due = dueReminders(allDeadlines(now), state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
       if (!due.length) return;
     }
 
@@ -403,7 +482,7 @@ async function sendWeeklySummary() {
   if (sendingWeekly || state.running || !state.config.weeklySummary || !state.snapshot || quietNow()) return;
   const now = Date.now();
   if (!deadlinesFreshAt || now - deadlinesFreshAt > 7 * 3600000) return;
-  const w = weeklySummary(state.deadlines, state.lastWeekly, now);
+  const w = weeklySummary(allDeadlines(now), state.lastWeekly, now);
   if (!w) return;
   sendingWeekly = true;
   try {
@@ -432,7 +511,8 @@ async function check(manual = false) {
   state.running = true; state.lastError = null; save();
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
   const ctx = { cancelled: false };
-  let watchdog, retrySoon = false;
+  const started = Date.now();
+  let watchdog, retrySoon = false, status = 'ok';
   try {
     const work = runCheck(win, manual, ctx);
     work.catch(() => {}); // si se pasó de tiempo, su error posterior ya no importa
@@ -441,11 +521,14 @@ async function check(manual = false) {
     retrySoon = true;
     if (e.message === 'TIMEOUT') {
       ctx.cancelled = true;
+      status = 'timeout';
       state.lastError = 'La revisión tardó demasiado y se canceló (¿conexión lenta?). Se volverá a intentar en 5 minutos.';
     } else if (/ERR_(INTERNET|NAME|TUNNEL|CONNECTION|NETWORK|PROXY|TIMED)|timed? ?out|aborted/i.test(e.message)) {
       state.lastError = 'No se pudo conectar con el campus. Comprueba la conexión a Internet; se volverá a intentar en 5 minutos.';
+      status = 'offline';
     } else {
       retrySoon = false;
+      status = 'error';
       state.lastError = 'La revisión falló: ' + e.message;
     }
   } finally {
@@ -454,9 +537,44 @@ async function check(manual = false) {
     state.running = false;
     state.lastCheck = new Date().toISOString();
     scheduleNext(retrySoon ? RETRY_MS : undefined);
+    if (status === 'ok') status = state.needsLogin ? 'login' : (state.lastError ? 'partial' : 'ok');
+    logCheck(status, started, manual);
+    if (status === 'ok' || status === 'partial') healthy();
     save();
   }
   runDeadlineTasks(retrySoon);
+}
+
+// ---------- Salud de la vigilancia ----------
+// Registro de las últimas revisiones (se ve en Ajustes) para comprobar que revisa cada hora y, si falla, cuándo y por qué
+function logCheck(status, started, manual) {
+  const failed = !['ok', 'partial', 'login'].includes(status);
+  state.checkLog = addLog(state.checkLog, {
+    at: state.lastCheck, secs: Math.round((Date.now() - started) / 1000), status,
+    ...(manual && { manual: true }),
+    ...(status !== 'ok' && state.lastError && { detail: state.lastError.slice(0, 200) }),
+    ...(failed && { next: nextCheckAt }),
+  });
+}
+
+// Tiempo con el PC despierto desde la última revisión buena (lo suma tick() cada minuto).
+// Si pasa de 3 horas, avisa una vez; vuelve a poder avisar tras la siguiente revisión buena.
+let awakeSinceOk = 0, lastTickAt = Date.now(), staleNotified = false;
+function healthy() {
+  awakeSinceOk = 0;
+  staleNotified = false;
+  state.pending = state.pending.filter(i => i.kind !== 'stale'); // si se arregló durante el silencio, ya no hace falta avisar
+}
+function watchHealth() {
+  const now = Date.now();
+  awakeSinceOk = addAwake(awakeSinceOk, now - lastTickAt);
+  lastTickAt = now;
+  // Con la sesión caducada ya hay otro aviso: no se repite
+  if (staleNotified || state.needsLogin || !isStale(awakeSinceOk)) return;
+  staleNotified = true;
+  const why = state.running ? 'una revisión se ha quedado atascada.' : (state.lastError || 'no se sabe por qué.');
+  notifyAll('Vigía del Campus', `Llevo más de 3 horas sin poder revisar el campus. Último error: ${why} `
+    + 'Si sigue así, cierra la app desde la bandeja y vuelve a abrirla.', undefined, { kind: 'stale' }).then(save, () => {});
 }
 
 // Por defecto: las asignaturas del curso académico más reciente que aparezca en "Mis cursos".
@@ -474,6 +592,7 @@ function scheduleNext(ms = state.config.intervalMin * 60000) {
   nextCheckAt = new Date(Date.now() + ms).toISOString();
 }
 function tick() {
+  watchHealth();
   if (state.running || Date.now() < resumeUntil) return; // espera a que acabe check() o reconecte el Wi-Fi tras despertar
   if (nextCheckAt && Date.now() >= Date.parse(nextCheckAt)) { check(); return; }
   runDeadlineTasks();
@@ -542,6 +661,8 @@ function buildTray() {
 // ---------- Comunicación con la interfaz ----------
 ipcMain.handle('get-state', () => publicState());
 ipcMain.handle('check-now', () => check(true));
+// "Marcar como leído": apaga la marca naranja de las asignaturas con novedades hasta la siguiente novedad
+ipcMain.handle('mark-read', () => { state.seenAt = new Date().toISOString(); save(); return publicState(); });
 ipcMain.handle('login', () => openLogin());
 ipcMain.handle('new-topic', () => 'vigia-' + crypto.randomBytes(12).toString('hex'));
 ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los avisos llegarán así.'));
@@ -566,10 +687,12 @@ ipcMain.handle('tg-detect', async () => {
 ipcMain.handle('save-config', (_e, cfg) => {
   const c = state.config;
   if (Array.isArray(cfg.courses)) {
+    const before = JSON.stringify(c.courses);
     c.courses = cfg.courses.map(String).filter(id => /^\d+$/.test(id));
     // Se olvida la foto de las desmarcadas: si se vuelven a marcar, empiezan con una foto nueva y no salen avisos viejos
     if (state.snapshot) for (const id of Object.keys(state.snapshot)) if (!c.courses.includes(id)) delete state.snapshot[id];
     state.deadlines = state.deadlines.filter(d => c.courses.includes(d.courseId));
+    if (JSON.stringify(c.courses) !== before) setTimeout(updateGuides, 0); // guía de las recién marcadas, fuera las desmarcadas
   }
   // El temporizador y el inicio con el sistema solo se tocan si cambia su ajuste
   if ([15, 30, 60, 120, 180, 360].includes(cfg.intervalMin) && cfg.intervalMin !== c.intervalMin) {
@@ -631,6 +754,8 @@ app.whenReady().then(() => {
   setInterval(tick, 60000);
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
+  updateGuides();
+  setInterval(updateGuides, 24 * 3600000);
   flushPending();
   setInterval(flushPending, 5 * 60000); // lo guardado durante el silencio sale como mucho 5 min después de acabar
   // Al despertar, si ya tocaba revisar, se revisa a los 15 s (el Wi-Fi tarda en reconectar).

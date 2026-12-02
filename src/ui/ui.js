@@ -17,6 +17,7 @@ function render(s) {
   $('status').textContent = status;
 
   const alert = $('alert');
+  $('login').hidden = !s.needsLogin; // con la sesión abierta no hace falta
   alert.hidden = !(s.needsLogin || s.lastError);
   alert.className = 'alert' + (s.needsLogin ? ' info' : '');
   alert.textContent = s.needsLogin
@@ -29,8 +30,10 @@ function render(s) {
   const c = s.config;
   const rem = Array.isArray(c.reminders) ? c.reminders : [24, 2];
   renderCourses(s);
-  renderDeadlines(s.deadlines || [], rem);
+  renderDeadlines(s.deadlines || [], s.undated || [], rem);
   renderHistory(s.history);
+  renderCheckLog(s.checkLog || []);
+  renderCourseInfo(s.courseInfo);
 
   $('interval').value = String(c.intervalMin);
   $('quietFrom').value = c.quietFrom == null ? '' : String(c.quietFrom);
@@ -57,9 +60,11 @@ function renderCourses(s) {
   const box = $('courses');
   if (!s.knownCourses.length) return;
   const recent = new Set();
-  const weekAgo = Date.now() - 7 * 864e5;
+  // Novedades de los últimos 7 días que no se han marcado como leídas
+  const since = Math.max(Date.now() - 7 * 864e5, s.seenAt || 0);
   // Por id de la asignatura; el historial anterior a la 1.1.0 no lo guardaba y se compara por nombre
-  for (const h of s.history) if (new Date(h.at) > weekAgo) h.groups.forEach(g => recent.add(g.id || g.course));
+  for (const h of s.history) if (new Date(h.at) > since) h.groups.forEach(g => recent.add(g.id || g.course));
+  $('markRead').hidden = !recent.size;
 
   box.replaceChildren();
   const watched = s.config.courses || [];
@@ -102,21 +107,27 @@ function campusLink(text, path, title) {
 
 const reminderLabel = h => (h % 24 === 0 ? `${h / 24} día${h > 24 ? 's' : ''}` : `${h} hora${h > 1 ? 's' : ''}`);
 
-// Entregas que aún no han vencido: primero las pendientes y después las entregadas, cada grupo por fecha.
-// En rojo las pendientes de menos de 24 horas.
-function renderDeadlines(deadlines, reminders = [24, 2]) {
+// Entregas que aún no han vencido: primero las pendientes por fecha, después las que no tienen fecha en el campus
+// y al final las entregadas. En rojo las pendientes de menos de 24 horas.
+// undated: tareas sin fecha en el campus; si el título lleva la fecha, traen at.
+function renderDeadlines(deadlines, undated, reminders = [24, 2]) {
   const list = $('deadlines');
   const now = Date.now();
-  const next = deadlines.filter(d => d.at > now).sort((a, b) => a.done - b.done || a.at - b.at);
+  const rank = d => (d.done ? 2 : (d.at ? 0 : 1));
+  const next = deadlines.filter(d => d.at > now).concat(undated)
+    .sort((a, b) => rank(a) - rank(b) || (a.at || 0) - (b.at || 0) || a.course.localeCompare(b.course));
   $('deadlinesPanel').hidden = !next.length;
-  $('deadlinesHint').textContent = reminders.length
+  $('deadlinesHint').textContent = (reminders.length
     ? `Te aviso al móvil ${reminders.map(reminderLabel).join(' y ')} antes de cada una que no hayas entregado.`
-    : 'Recordatorios de entregas desactivados en Ajustes.';
+    : 'Recordatorios de entregas desactivados en Ajustes.')
+    + (undated.length ? ' Las que no tienen fecha en el campus no llevan recordatorio.' : '');
   list.replaceChildren();
   for (const d of next) {
-    const li = el('li', d.done ? 'done' : (d.at - now < 864e5 ? 'soon' : null));
+    const li = el('li', d.done ? 'done' : (d.at && d.at - now < 864e5 ? 'soon' : null));
     const name = d.path ? campusLink(d.name, d.path, 'Abrir la tarea en el navegador') : el('span', null, d.name);
-    li.append(name, el('span', 'course-name', d.done ? `${d.course} · Entregada` : d.course), el('time', null, when(new Date(d.at).toISOString())));
+    const note = d.done ? ' · Entregada'
+      : (undated.includes(d) && d.at ? (d.from === 'desc' ? ' · Fecha de la descripción' : ' · Fecha del título') : '');
+    li.append(name, el('span', 'course-name', d.course + note), el('time', null, d.at ? when(new Date(d.at).toISOString()) : 'Sin fecha'));
     list.append(li);
   }
 }
@@ -149,21 +160,140 @@ function renderHistory(history) {
   }
 }
 
+// Últimas revisiones: hora, resultado y cuánto tardó; si falló, por qué y cuándo lo vuelve a intentar
+const STATUS = { ok: 'Bien', partial: 'Con avisos', login: 'Sesión caducada', offline: 'Sin conexión', timeout: 'Tardó demasiado', error: 'Falló' };
+function renderCheckLog(log) {
+  const list = $('checkLog');
+  if (!log.length) return;
+  list.replaceChildren();
+  const today = new Date().toDateString();
+  for (const e of log) {
+    const li = el('li');
+    const at = new Date(e.at).toDateString() === today ? hhmm(e.at) : when(e.at);
+    li.append(el('span', null, `${at} · `), el('span', e.status === 'ok' ? 'ok' : (e.status === 'partial' ? null : 'fail'), STATUS[e.status] || e.status),
+      el('span', null, ` · ${e.secs} s${e.manual ? ' · a mano' : ''}`));
+    const extra = [e.detail, e.next && `Reintento a las ${hhmm(e.next)}.`].filter(Boolean).join(' ');
+    if (extra) li.append(el('span', 'detail', extra));
+    list.append(li);
+  }
+}
+
 function saveCourses() {
   const ids = [...document.querySelectorAll('#courses input:checked')].map(i => i.value);
   window.vigia.saveConfig({ courses: ids }).then(render);
 }
 
-// Pantalla de Ajustes: la tuerca de arriba cambia entre Ajustes y la pantalla principal (marcada mientras está abierta)
-$('settingsBtn').addEventListener('click', () => {
-  const open = $('settings').hidden;
-  $('settings').hidden = !open;
-  $('mainView').hidden = open;
-  const b = $('settingsBtn');
-  b.setAttribute('aria-pressed', String(open));
-  b.title = open ? 'Volver' : 'Ajustes';
-});
+// Pantallas: la principal, Mi curso (calendario) y Ajustes (tuerca). Cada botón abre la suya o, si ya está abierta,
+// vuelve a la principal; el botón queda marcado mientras su pantalla está abierta.
+const VIEWS = { courseView: ['courseBtn', 'Mi curso'], settings: ['settingsBtn', 'Ajustes'] };
+function showView(id) {
+  $('mainView').hidden = id !== 'mainView';
+  for (const [view, [btn, title]] of Object.entries(VIEWS)) {
+    $(view).hidden = view !== id;
+    $(btn).setAttribute('aria-pressed', String(view === id));
+    $(btn).title = view === id ? 'Volver' : title;
+  }
+}
+for (const [view, [btn]] of Object.entries(VIEWS)) $(btn).addEventListener('click', () => showView($(view).hidden ? view : 'mainView'));
+
+// Mi curso: horario de la semana (hoy marcado), próximas fechas y cómo se evalúa cada asignatura
+const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+const dayLabel = ms => new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+const pct = n => `${String(n).replace('.', ',')} %`;
+let evalCourse = null; // asignatura elegida en "Cómo se evalúa"
+function renderCourseInfo(info) {
+  $('courseBtn').hidden = !info;
+  if (!info) { if (!$('courseView').hidden) showView('mainView'); return; }
+  const short = id => (info.courses[id] && info.courses[id].short) || '';
+  const full = id => (info.courses[id] && info.courses[id].name) || id;
+  // Sin curso.json solo está la evaluación de las guías docentes
+  for (const s of document.querySelectorAll('#courseView .timetable, #courseView .dates')) s.hidden = !info.hasCalendar;
+  $('courseView').classList.toggle('only-eval', !info.hasCalendar);
+  $('courseSources').hidden = !info.hasCalendar;
+  $('courseTitle').textContent = `Horario · ${info.title}`;
+  $('scheduleNote').textContent = info.scheduleNote || '';
+  $('eventsNote').textContent = info.eventsNote || '';
+  $('courseSources').textContent = [info.sources, info.updated && `Actualizado el ${new Date(info.updated).toLocaleDateString('es-ES')}.`].filter(Boolean).join(' ');
+
+  const now = new Date();
+  const today = now.getDay(); // 1 = lunes
+  const hm = now.toTimeString().slice(0, 5);
+  const week = $('week');
+  week.replaceChildren();
+  for (const d of info.week) {
+    const col = el('div', 'day' + (d.day === today ? ' today' : ''));
+    col.append(el('h3', null, DAYS[d.day - 1]));
+    for (const s of d.slots) {
+      const current = d.day === today && s.from <= hm && hm < s.to; // la clase que hay ahora
+      const card = el('div', 'slot' + (s.kind === 'Teoría' ? '' : ' lab') + (current ? ' now' : ''));
+      card.title = full(s.course);
+      card.append(el('span', 'time', `${s.from}–${s.to}`), el('strong', null, short(s.course) || full(s.course)),
+        el('span', 'kind', [s.kind, s.room && `aula ${s.room}`].filter(Boolean).join(' · ')));
+      col.append(card);
+    }
+    week.append(col);
+  }
+
+  const list = $('dates');
+  list.replaceChildren();
+  if (!info.dates.length) list.append(el('li', 'empty', 'No quedan fechas apuntadas.'));
+  for (const e of info.dates) {
+    const li = el('li', e.kind || null);
+    li.append(el('time', null, dayLabel(e.at) + (e.time ? `, ${e.time}` : '')));
+    const body = el('div');
+    const head = el('p', 'what');
+    if (e.course) head.append(el('span', 'tag', short(e.course) || full(e.course)));
+    head.append(e.text);
+    body.append(head);
+    if (e.warn) body.append(el('p', 'warn', e.warn));
+    if (e.note) body.append(el('p', 'detail', e.note));
+    li.append(body);
+    list.append(li);
+  }
+
+  // Una asignatura cada vez: se elige con los botones de arriba (por defecto, la primera)
+  const ids = Object.keys(info.evaluation);
+  if (!ids.includes(evalCourse)) evalCourse = ids[0];
+  const tabs = $('evalTabs');
+  tabs.replaceChildren();
+  for (const id of ids) {
+    const b = el('button', 'ghost small', short(id) || full(id));
+    b.title = full(id);
+    b.setAttribute('aria-pressed', String(id === evalCourse));
+    b.addEventListener('click', () => { evalCourse = id; renderCourseInfo(info); });
+    tabs.append(b);
+  }
+  const ev = $('evaluation');
+  ev.replaceChildren();
+  for (const [id, c] of Object.entries(info.evaluation)) {
+    if (id !== evalCourse) continue;
+    const box = el('div', 'eval');
+    box.append(el('h3', null, full(id)));
+    const ul = el('ul', 'parts');
+    for (const p of c.parts || []) {
+      const li = el('li');
+      li.append(el('span', 'weight', pct(p.weight)), el('span', null, p.name),
+        el('span', 'min', [p.min != null && `mín. ${String(p.min).replace('.', ',')}`, p.note].filter(Boolean).join(' · ')));
+      if (p.text) li.append(el('span', 'ptext', p.text)); // descripción de la guía docente
+      ul.append(li);
+    }
+    box.append(ul);
+    const list = (title, lines) => {
+      if (!lines || !lines.length) return;
+      if (title) box.append(el('h4', null, title));
+      const notes = el('ul', 'notes');
+      for (const n of lines) notes.append(el('li', null, n));
+      box.append(notes);
+    };
+    for (const k of c.criteria || []) list(k.title, k.lines);
+    list(c.guide ? 'Además (presentaciones y avisos de los profesores)' : '', c.notes);
+    if (c.guide) box.append(el('p', 'hint', `Guía docente ${c.guide.year} de la UCLM` +
+      (c.guide.fetchedAt ? `, revisada el ${new Date(c.guide.fetchedAt).toLocaleDateString('es-ES')}.` : '.')));
+    ev.append(box);
+  }
+}
 $('check').addEventListener('click', () => window.vigia.checkNow());
+$('markRead').addEventListener('click', () => window.vigia.markRead().then(render));
 $('login').addEventListener('click', () => window.vigia.login());
 $('interval').addEventListener('change', e => window.vigia.saveConfig({ intervalMin: Number(e.target.value) }).then(render));
 // Horas del silencio: "desde las 0:00" … "desde las 23:00", y "hasta las …"

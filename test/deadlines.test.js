@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, reminderKey, isUrgentReminder } = require('../src/deadlines');
+const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, reminderKey, isUrgentReminder, dateInName, dateInText, undatedDeadlines } = require('../src/deadlines');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const H = 3600000;
@@ -137,4 +137,47 @@ test('resumen semanal: domingo desde las 18:00 o lunes mañana, solo pendientes 
   const nyd = weeklySummary([], null, new Date(2029, 0, 1, 9, 0).getTime());
   assert.strictEqual(nye.key, '2029-01-01');
   assert.strictEqual(nyd.key, '2029-01-01');
+});
+
+test('fecha escrita en el título de la tarea (como en Electrónica)', () => {
+  assert.strictEqual(dateInName('P9 - Entrega 15/11/2026 (23.59h)'), new Date(2026, 10, 15, 23, 59).getTime());
+  assert.strictEqual(dateInName('P10 - Entrega 9/12/2026'), new Date(2026, 11, 9, 23, 59).getTime()); // sin hora
+  assert.strictEqual(dateInName('Entrega 31/02/2026'), null); // no existe
+  assert.strictEqual(dateInName('Práctica 4'), null);
+});
+
+test('tareas sin fecha en el campus: solo las que no están entregadas ni vencidas', () => {
+  const snap = { 5: { name: 'TC', items: {
+    1: { sec: 'Lab', name: 'Práctica 4', type: 'assign', nodue: true },
+    2: { sec: 'Lab', name: 'Práctica 2', type: 'assign', nodue: true, done: true },
+    3: { sec: 'Lab', name: 'P9 - Entrega 1/12/2026 (23.59h)', type: 'assign', nodue: true },
+    4: { sec: 'Lab', name: 'P11 - Entrega 16/12/2026 (23.59h)', type: 'assign', nodue: true },
+    5: { sec: 'Lab', name: 'Práctica 1', type: 'assign' },
+    6: { sec: 'Lab', name: 'Evaluación', type: 'assign', nodue: true, locked: true },
+  } } };
+  assert.deepStrictEqual(undatedDeadlines(snap, at(2, 12)), [
+    { id: 'm1', name: 'Práctica 4', course: 'TC', courseId: '5', path: '/mod/assign/view.php?id=1' },
+    { id: 'm4', name: 'P11 - Entrega 16/12/2026 (23.59h)', course: 'TC', courseId: '5', path: '/mod/assign/view.php?id=4', at: at(16, 23, 59), from: 'name' },
+  ]);
+  assert.deepStrictEqual(undatedDeadlines(null, at(2, 12)), []);
+});
+
+test('fecha escrita en la descripción de la tarea (como en Teoría de la Comunicación)', () => {
+  const now = at(2, 12);
+  assert.strictEqual(dateInText('9 de diciembre de 2026 a las 8:00. La entrega se compone', now), at(9, 8, 0));
+  assert.strictEqual(dateInText('22 de diciembre de 2026 a las 23:50.', now), at(22, 23, 50));
+  assert.strictEqual(dateInText('17 de junio de 2027 a las 8:00.', now), new Date(2027, 5, 17, 8, 0).getTime());
+  assert.strictEqual(dateInText('15 de diciembre, la memoria', now), at(15, 23, 59)); // sin año ni hora
+  assert.strictEqual(dateInText('10 de enero', now), new Date(2027, 0, 10, 23, 59).getTime()); // sin año: el siguiente
+  assert.strictEqual(dateInText('31 de febrero de 2027', now), null);
+  assert.strictEqual(dateInText('', now), null);
+  assert.strictEqual(dateInText(undefined, now), null);
+
+  const snap = { 5: { name: 'TC', items: {
+    1: { name: 'Entrega de la Práctica 4', type: 'assign', nodue: true, dueText: '9 de diciembre de 2026 a las 8:00. La' },
+    2: { name: 'Entrega de la Práctica 3', type: 'assign', nodue: true, dueText: '24 de noviembre de 2026 a las 8:00.' }, // ya pasó
+    3: { name: 'P11 - Entrega 16/12/2026 (23.59h)', type: 'assign', nodue: true, dueText: '20 de diciembre de 2026' }, // manda el título
+  } } };
+  assert.deepStrictEqual(undatedDeadlines(snap, now).map(d => [d.id, d.at, d.from]),
+    [['m1', at(9, 8, 0), 'desc'], ['m3', at(16, 23, 59), 'name']]);
 });

@@ -13,12 +13,16 @@
     <p id="status" class="status">Cargando…</p>
   </div>
   <div class="actions">
+    <button id="login" class="primary" hidden>Iniciar sesión</button>
+    <button id="check" class="primary">Revisar ahora</button>
+    <button id="courseBtn" class="ghost icon" title="Mi curso" aria-label="Mi curso" aria-pressed="false" hidden>
+      <!-- Calendario (icono "calendar_today" de Material Design, licencia Apache 2.0) -->
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V10h16v11zm0-13H4V5h16v3z"/></svg>
+    </button>
     <button id="settingsBtn" class="ghost icon" title="Ajustes" aria-label="Ajustes" aria-pressed="false">
       <!-- Tuerca (icono "settings" de Material Design, licencia Apache 2.0) -->
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
     </button>
-    <button id="login" class="ghost">Iniciar sesión</button>
-    <button id="check" class="primary">Revisar ahora</button>
   </div>
 </header>
 
@@ -38,8 +42,28 @@
   </section>
 
   <section class="panel feed">
-    <h2>Novedades</h2>
+    <div class="panel-head"><h2>Novedades</h2><button id="markRead" class="ghost small" hidden>Marcar como leído</button></div>
     <ol id="history" class="history"><li class="empty">Todavía no hay revisiones.</li></ol>
+  </section>
+</main>
+
+<!-- Mi curso: horario y próximas fechas de curso.json; evaluación de las guías docentes (o de curso.json) -->
+<main id="courseView" class="course-view" hidden>
+  <section class="panel timetable">
+    <h2 id="courseTitle">Horario</h2>
+    <div id="week" class="week"></div>
+    <p id="scheduleNote" class="hint"></p>
+  </section>
+  <section class="panel dates">
+    <h2>Próximas fechas</h2>
+    <ul id="dates" class="date-list"></ul>
+    <p id="eventsNote" class="hint"></p>
+  </section>
+  <section class="panel evaluation">
+    <h2>Cómo se evalúa</h2>
+    <div id="evalTabs" class="eval-tabs" role="group" aria-label="Asignatura"></div>
+    <div id="evaluation"></div>
+    <p id="courseSources" class="hint"></p>
   </section>
 </main>
 
@@ -100,6 +124,12 @@
     </label>
     <p class="hint">Instala la app ntfy en el móvil, pulsa + y suscríbete a este mismo tema.
       <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
+  </section>
+
+  <section class="panel settings log">
+    <h2>Últimas revisiones</h2>
+    <p class="hint">Si lleva más de 3 horas sin poder revisar con el ordenador encendido, te avisa.</p>
+    <ol id="checkLog" class="check-log"><li class="empty">Todavía no hay revisiones registradas.</li></ol>
   </section>
 </form>
 <script src="ui.js"></script>

@@ -1,5 +1,5 @@
 // Compara dos fotos de una asignatura y devuelve los cambios.
-// Foto de una asignatura: { name, items: {idModulo: {sec, name, type}}, grades: {nombre: valor}, forums: {idDiscusion: titulo},
+// Foto de una asignatura: { name, items: {idModulo: {sec, name, type, locked?}}, grades: {nombre: valor}, forums: {idDiscusion: titulo},
 //   excerpts: {idDiscusion: principio del mensaje} (solo de los hilos nuevos) }
 // Cambio: { text, path, detail }. path es la dirección dentro del campus para abrirlo (no hay si se eliminó);
 // detail es el principio del mensaje de un aviso nuevo.
@@ -12,10 +12,17 @@ function diffCourse(prev, cur, courseId) {
   const add = (text, path, detail) => out.push({ text, ...(path && { path }), ...(detail && { detail }) });
   if (!prev) return out; // asignatura nueva en la lista: solo se toma como referencia
 
-  for (const [id, it] of Object.entries(cur.items)) {
+  // Las fotos anteriores a la 1.7.0 no leían los temas plegados: la primera vez, el material y los foros que
+  // aparecen (y los hilos de esos foros) no son nuevos, así que esa vez solo se comparan las notas
+  const firstFull = !prev.full && cur.full;
+  const items = firstFull ? [] : Object.entries(cur.items);
+  for (const [id, it] of items) {
     const old = prev.items[id];
-    if (!old) add(`Nuevo: "${it.name}"${it.sec ? ` (${it.sec})` : ''}`, modPath(id, it));
+    if (!old) add(`Nuevo: "${it.name}"${it.sec ? ` (${it.sec})` : ''}${it.locked ? ' (todavía no disponible)' : ''}`, modPath(id, it));
     else if (old.name !== it.name) add(`Cambia de nombre: "${old.name}" → "${it.name}"`, modPath(id, it));
+    // Material programado: estaba a la vista pero bloqueado y ya se puede abrir. Las fotos anteriores a la 1.7.0
+    // no guardan locked, así que no dan avisos falsos.
+    if (old && old.locked && !it.locked) add(`Ya disponible: "${it.name}"${it.sec ? ` (${it.sec})` : ''}`, modPath(id, it));
   }
   for (const [id, it] of Object.entries(prev.items)) {
     if (!cur.items[id]) add(`Eliminado: "${it.name}"`);
@@ -29,7 +36,7 @@ function diffCourse(prev, cur, courseId) {
     else add(`Nota cambiada: ${k}: ${old} → ${v}`, grades);
   }
 
-  for (const [id, title] of Object.entries(cur.forums)) {
+  for (const [id, title] of firstFull ? [] : Object.entries(cur.forums)) {
     if (!(id in prev.forums)) add(`Nuevo aviso: "${title}"`, `/mod/forum/discuss.php?d=${id}`, cur.excerpts && cur.excerpts[id]);
   }
   return out;

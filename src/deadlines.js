@@ -115,7 +115,48 @@ function toGroups(items) {
   return groups;
 }
 
+// Fecha escrita en el título de la tarea, como en Electrónica: "P9 - Entrega 15/11/2026 (23.59h)".
+// Sin hora, a las 23:59. null si no hay fecha o no existe (31/02).
+function dateInName(name) {
+  const m = String(name).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D{1,4}(\d{1,2})[.:h](\d{2}))?/);
+  if (!m) return null;
+  const d = new Date(+m[3], m[2] - 1, +m[1], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59);
+  return d.getDate() === +m[1] && d.getMonth() === m[2] - 1 ? d.getTime() : null;
+}
+
+// Fecha escrita en la descripción de la tarea: "9 de diciembre de 2026 a las 8:00", "17 de junio de 2027 a las 8:00".
+// Sin año, el de now (o el siguiente si ya pasó hace más de 2 meses). Sin hora, 23:59.
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function dateInText(text, now = Date.now()) {
+  const m = String(text || '').toLowerCase()
+    .match(/(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)\s+(\d{4}))?(?:\D{1,15}?(\d{1,2})[:.h](\d{2}))?/);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[2] === 'setiembre' ? 'septiembre' : m[2]);
+  const make = y => new Date(y, month, +m[1], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59);
+  let d = make(m[3] ? +m[3] : new Date(now).getFullYear());
+  if (!m[3] && d.getTime() < now - 60 * 864e5) d = make(d.getFullYear() + 1);
+  const validTime = !m[4] || (+m[4] < 24 && +m[5] < 60);
+  return d.getDate() === +m[1] && validTime ? d.getTime() : null;
+}
+
+// Tareas de la foto sin fecha de entrega en el campus (no salen en el calendario) y sin entregar.
+// at: la fecha del título o, si no, la de la descripción (from: 'name' o 'desc'); las que ya pasaron no salen.
+function undatedDeadlines(snapshot, now) {
+  const out = [];
+  for (const [courseId, c] of Object.entries(snapshot || {})) {
+    for (const [mod, it] of Object.entries(c.items)) {
+      if (!it.nodue || it.done || it.locked) continue;
+      const fromName = dateInName(it.name);
+      const at = fromName || dateInText(it.dueText, now);
+      if (at && at < now) continue;
+      out.push({ id: `m${mod}`, name: it.name, course: c.name, courseId, path: `/mod/assign/view.php?id=${mod}`,
+        ...(at && { at, from: fromName ? 'name' : 'desc' }) });
+    }
+  }
+  return out;
+}
+
 module.exports = {
-  pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups,
+  pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, dateInName, dateInText, undatedDeadlines,
   reminderKey, isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
 };

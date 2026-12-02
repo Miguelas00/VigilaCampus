@@ -49,12 +49,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 /* Barra de señal: se enciende si la asignatura tuvo novedades en los últimos 7 días */
 .bar { width: 26px; height: 6px; border-radius: 3px; background: var(--line); }
 .bar.on { background: var(--new); }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 
 /* Pantalla de Ajustes: General a la izquierda hasta abajo; Telegram y, debajo, ntfy a la derecha */
 .settings-view { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; gap: 20px; padding: 18px 28px 24px; }
 .settings-view .general { grid-column: 1; grid-row: 1 / -1; }
 .settings-view .telegram { grid-column: 2; grid-row: 1; }
 .settings-view .ntfy { grid-column: 2; grid-row: 2; }
+.settings-view .log { grid-column: 2; grid-row: 3; min-height: 220px; } /* si no cabe, la pantalla de Ajustes baja */
 .settings { display: flex; flex-direction: column; gap: 12px; }
 .settings h2 { margin-bottom: 0; }
 .settings label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-soft); }
@@ -77,6 +79,13 @@ a { color: var(--ink); }
 .history .note { margin: 4px 0 0; color: var(--ink-soft); }
 .empty { color: var(--ink-soft); }
 
+/* Registro de revisiones (Ajustes): en verde las buenas, en rojo las que fallaron */
+.check-log { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.check-log li { padding: 5px 0; border-bottom: 1px solid var(--paper); }
+.check-log .ok { color: var(--signal); }
+.check-log .fail { color: var(--error); }
+.check-log .detail { display: block; font-size: 13px; color: var(--ink-soft); }
+
 /* Próximas entregas: encima de Novedades; las ya entregadas, en gris */
 .deadlines { max-height: 240px; }
 .deadline-list { list-style: none; margin: 0 0 10px; padding: 0; }
@@ -86,10 +95,49 @@ a { color: var(--ink); }
 .deadline-list .soon time { color: var(--error); font-weight: 600; }
 .deadline-list .done { opacity: .55; }
 
+/* Mi curso: horario a la izquierda (5 columnas, hoy marcado); a la derecha, próximas fechas y evaluación */
+.course-view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 20px; padding: 18px 28px 24px; overflow: auto; }
+.course-view .timetable { grid-column: 1; grid-row: 1; }
+.course-view .evaluation { grid-column: 1; grid-row: 2; }
+.course-view .dates { grid-column: 2; grid-row: 1 / -1; }
+.week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.day h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.day.today h3 { color: var(--ink); }
+.day.today h3::after { content: " · hoy"; color: var(--new); }
+.slot { display: flex; flex-direction: column; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--line); border-left: 4px solid var(--ink); border-radius: 6px; font-size: 13px; }
+.slot.lab { border-left-color: var(--signal); }
+.slot.now { background: #fdf5e4; border-color: var(--new); }
+.slot .time, .slot .kind { color: var(--ink-soft); font-size: 12px; }
+.date-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.date-list li { display: grid; grid-template-columns: 112px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--paper); }
+.date-list time { font-size: 13px; color: var(--ink-soft); }
+.date-list p { margin: 0; }
+.date-list .what { font-size: 14px; }
+.date-list .examen .what, .date-list .evaluacion .what { font-weight: 600; }
+.date-list .festivo { opacity: .6; }
+.date-list .tag { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; background: var(--paper); font-size: 12px; font-weight: 600; }
+.date-list .detail { font-size: 13px; color: var(--ink-soft); }
+.date-list .warn { font-size: 13px; color: var(--error); }
+.eval-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.eval-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.eval { padding: 8px 0 10px; }
+.eval h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.eval .parts { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.eval .parts li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; padding: 2px 0; }
+.eval .weight { font-weight: 600; text-align: right; }
+.eval .min { color: var(--ink-soft); font-size: 13px; }
+.eval .notes { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-soft); }
+.eval .ptext { grid-column: 2 / -1; font-size: 13px; color: var(--ink-soft); }
+.eval h4 { margin: 10px 0 0; font-size: 13px; font-weight: 600; }
+.course-view.only-eval .evaluation { grid-column: 1 / -1; grid-row: 1; }
+
 @media (max-width: 760px) {
   .grid { grid-template-columns: 1fr; grid-template-rows: none; }
   .grid .courses, .grid .deadlines, .grid .feed { grid-column: 1; grid-row: auto; }
   .top { flex-wrap: wrap; }
   .settings-view { grid-template-columns: 1fr; grid-template-rows: none; }
-  .settings-view .general, .settings-view .telegram, .settings-view .ntfy { grid-column: 1; grid-row: auto; }
+  .settings-view .general, .settings-view .telegram, .settings-view .ntfy, .settings-view .log { grid-column: 1; grid-row: auto; }
+  .course-view { grid-template-columns: 1fr; grid-template-rows: none; }
+  .course-view .timetable, .course-view .dates, .course-view .evaluation { grid-column: 1; grid-row: auto; }
+  .week { grid-template-columns: 1fr 1fr; }
 }

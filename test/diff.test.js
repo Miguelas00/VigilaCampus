@@ -29,6 +29,31 @@ test('detecta material nuevo, eliminado y renombrado, con su enlace', () => {
   ]);
 });
 
+test('material programado: avisa cuando se puede abrir, y al aparecer dice que aún no está disponible', () => {
+  const prev = { name: 'MT', items: { 1: { sec: 'Tema 5', name: 'Examen', type: 'quiz', locked: true }, 2: { sec: '', name: 'Viejo', type: 'resource' } }, grades: {}, forums: {} };
+  const cur = { name: 'MT', items: { 1: { sec: 'Tema 5', name: 'Examen', type: 'quiz' }, 2: { sec: '', name: 'Viejo', type: 'resource' },
+    3: { sec: '', name: 'Práctica 6', type: 'assign', locked: true } }, grades: {}, forums: {} };
+  assert.deepStrictEqual(diffCourse(prev, cur, '9'), [
+    { text: 'Ya disponible: "Examen" (Tema 5)', path: '/mod/quiz/view.php?id=1' },
+    { text: 'Nuevo: "Práctica 6" (todavía no disponible)', path: '/mod/assign/view.php?id=3' },
+  ]);
+  // Foto anterior a la 1.7.0 (sin locked) y material que sigue bloqueado: sin avisos
+  const old = { ...prev, items: { 1: { sec: 'Tema 5', name: 'Examen', type: 'quiz' } } };
+  assert.deepStrictEqual(diffCourse(old, { ...cur, items: { 1: { sec: 'Tema 5', name: 'Examen', type: 'quiz', locked: true } } }, '9'), []);
+  assert.deepStrictEqual(diffCourse(prev, { ...cur, items: prev.items }, '9'), []);
+});
+
+test('la primera foto con los temas plegados no da su material ni los hilos de sus foros como nuevos', () => {
+  const cur = { ...base(), full: true, items: { ...base().items, 3: { sec: 'Laboratorio', name: 'Práctica 4', type: 'assign' } } };
+  cur.forums = { ...cur.forums, 101: 'Duda del laboratorio' };
+  cur.grades = { ...cur.grades, 'Problema entregable 4': '9,50' };
+  assert.deepStrictEqual(diffCourse(base(), cur, '7'), // las notas sí
+    [{ text: 'Nota: Problema entregable 4 = 9,50', path: '/grade/report/user/index.php?id=7' }]);
+  const next = { ...cur, items: { ...cur.items, 4: { sec: 'Laboratorio', name: 'Práctica 5', type: 'assign' } } };
+  assert.deepStrictEqual(diffCourse(cur, next, '7'), // después, como siempre
+    [{ text: 'Nuevo: "Práctica 5" (Laboratorio)', path: '/mod/assign/view.php?id=4' }]);
+});
+
 test('material de una foto antigua (sin tipo) no lleva enlace', () => {
   const cur = base();
   cur.items[3] = { sec: 'Prácticas', name: 'Práctica 5' };

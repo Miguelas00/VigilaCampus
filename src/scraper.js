@@ -24,7 +24,8 @@ async function discoverCourses() {
 // Lee material (con subsecciones), calificaciones y avisos de cada asignatura.
 // knownForums: {idAsignatura: [idDiscusión…]} de la foto anterior. De los hilos que no estén ahí (los nuevos)
 // se lee también el principio del mensaje, como mucho 5 por asignatura. Sin foto anterior no se lee ninguno.
-async function scrapeCourses(courseIds, knownForums = {}) {
+// knownDone: [idMódulo…] de las tareas sin fecha que ya estaban entregadas en la foto anterior.
+async function scrapeCourses(courseIds, knownForums = {}, knownDone = []) {
   const P = new DOMParser();
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const textOf = (el, drop) => {
@@ -66,7 +67,12 @@ async function scrapeCourses(courseIds, knownForums = {}) {
         if (!mod || items[mod]) continue;
         // type (resource, forum, assign…) sirve para el enlace /mod/<type>/view.php?id=<mod>
         const type = (li.className.match(/\bmodtype_([a-z0-9_]+)/) || [])[1];
-        items[mod] = { sec: secOverride || sectionName(li), name: activityName(li), ...(type && { type }) };
+        // locked: el campus lo muestra pero aún no se puede abrir ("No disponible hasta que...", por fecha o por grupo)
+        const locked = !!li.querySelector('.availabilityinfo.isrestricted');
+        // nodue: tarea sin fecha de entrega en el campus (solo "Apertura" o ninguna fecha), que no sale en el calendario
+        const dates = textOf(li.querySelector('[data-region="activity-dates"]'), HIDDEN);
+        const nodue = type === 'assign' && !/(Cierre|Cerró|Vencimiento|Due)\s*:/i.test(dates);
+        items[mod] = { sec: secOverride || sectionName(li), name: activityName(li), ...(type && { type }), ...(locked && { locked }), ...(nodue && { nodue }) };
         if (li.classList.contains('modtype_forum')) forumModules.push(mod);
         if (li.classList.contains('modtype_subsection')) {
           const a = li.querySelector('a[href*="section.php"]');
@@ -80,11 +86,40 @@ async function scrapeCourses(courseIds, knownForums = {}) {
     const doc = await get(`/course/view.php?id=${id}`);
     const name = clean(doc.title.replace(/^(Curso|Course):\s*/, '').replace(/\s*\|.*$/, '')); // campus en español o inglés
     let queue = collect(doc);
+    // Temas plegados ("un tema por página"): la página del curso solo muestra el título del tema y su material
+    // está en /course/section.php?id=<data-id> (así pasa en TC, Electrónica, Programación y Redes)
+    for (const s of doc.querySelectorAll('li.section.section-summary[data-id]')) {
+      queue.push({ url: new URL(`/course/section.php?id=${s.dataset.id}`, location.origin).href,
+        name: textOf(s.querySelector('.sectionname, h3'), HIDDEN) });
+    }
     while (queue.length) { // subsecciones (pueden estar anidadas)
       const s = queue.shift();
       if (visited.has(s.url)) continue;
       visited.add(s.url);
       queue = queue.concat(collect(await get(s.url), s.name));
+    }
+
+    // Tareas sin fecha: se mira en su página si ya está entregada. Lo entregado en una revisión anterior
+    // (knownDone) no se vuelve a pedir; como mucho 20 páginas por asignatura.
+    // dueText: la fecha de la descripción ("Fecha límite de entrega: Miércoles 9 de diciembre de 2026 a las 8:00"),
+    // como la escriben algunos profesores en vez de poner la fecha de cierre. Si hay varias, la que va detrás de
+    // "entrega", "límite", "hasta", "cierre" o "plazo"; si no, la primera. La lee dateInText (src/deadlines.js).
+    const MONTH = /\b\d{1,2}\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)\b/gi;
+    const dueIn = text => {
+      const found = [...text.matchAll(MONTH)];
+      const m = found.find(f => /(entrega|l[ií]mite|hasta|cierre|plazo)/i.test(text.slice(Math.max(0, f.index - 80), f.index))) || found[0];
+      return m ? text.slice(m.index, m.index + 60) : null;
+    };
+    let asked = 0;
+    for (const mod of Object.keys(items).filter(m => items[m].nodue && !items[m].locked)) {
+      if (knownDone.includes(mod)) { items[mod].done = true; continue; }
+      if (asked++ >= 20) continue;
+      try {
+        const page = await get(`/mod/assign/view.php?id=${mod}`);
+        if (page.querySelector('.submissionstatussubmitted')) items[mod].done = true;
+        const due = dueIn(clean(textOf(page.querySelector('.activity-description'), HIDDEN)));
+        if (due) items[mod].dueText = due;
+      } catch (e) { if (e.message === 'LOGIN') throw e; } // sin la página, sale como pendiente
     }
 
     for (const mod of forumModules) {
@@ -118,7 +153,8 @@ async function scrapeCourses(courseIds, knownForums = {}) {
       for (let n = 2; key in grades; n++) key = key.replace(/ #\d+$/, '') + ` #${n}`;
       grades[key] = value;
     }
-    return { name, items, grades, forums, excerpts };
+    // full: la foto incluye los temas plegados (desde la 1.7.0)
+    return { name, items, grades, forums, excerpts, full: true };
   }
 
   const result = {}, errors = {};
