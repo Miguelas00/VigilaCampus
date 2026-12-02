@@ -14,7 +14,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Primeros pasos
 
-1. Abre la app y pulsa **Iniciar sesión**. Entra con tu cuenta de la UCLM en la ventana que aparece. La app no ve ni guarda tu contraseña, solo la sesión, igual que un navegador.
+1. Abre la app. En unos segundos verás que no hay sesión y el botón **Iniciar sesión** (solo sale cuando hace falta): púlsalo y entra con tu cuenta de la UCLM en la ventana que aparece. La app no ve ni guarda tu contraseña, solo la sesión, igual que un navegador.
 2. La primera revisión guarda una foto de referencia. A partir de ahí solo avisa de lo que cambie.
 3. En **Asignaturas vigiladas** salen marcadas las del curso más reciente. Puedes marcar o desmarcar las que quieras. Pulsa el nombre de un curso (por ejemplo "2025-26") para plegarlo o desplegarlo.
    Los ajustes (Telegram, ntfy, cada cuánto revisar…) están en la **tuerca** de arriba a la derecha.
@@ -34,6 +34,11 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - **Recordatorio de entregas**: lee las entregas del calendario del campus y te avisa antes de cada tarea o cuestionario que aún no hayas entregado: por defecto **1 día y 2 horas antes**, y en Ajustes puedes elegir otros plazos (de 1 hora a 3 días) o desactivarlo. Antes de un aviso de 3 horas o menos, vuelve a mirar si ya la has entregado. Si el aviso cae en tu horario de silencio, te llega un poco antes de que empiece. Si un profesor cambia la fecha de una entrega, también te avisa.
 - **Resumen semanal**: el domingo por la tarde te llega un mensaje con las entregas pendientes de la semana (o el lunes por la mañana, si el domingo estuvo apagado el ordenador). Se desactiva en Ajustes.
 - En **Próximas entregas**, encima de "Novedades", salen primero las pendientes (en rojo las que vencen en menos de 24 horas) y después las ya entregadas, en gris. Pulsa una para abrir la tarea en el navegador.
+- Las tareas que no tienen fecha de cierre en el campus también salen. Si el profesor escribe la fecha en el título o en la descripción ("Fecha límite de entrega: 9 de diciembre de 2026 a las 8:00"), la app la usa, con sus recordatorios. Si no, salen como "Sin fecha".
+- Lee también el material de los temas plegados, y te avisa cuando algo que estaba "No disponible" se abre ("Ya disponible").
+- **Mi curso** (el botón del calendario): cómo se evalúa cada asignatura, sacado de su guía docente de la UCLM y actualizado cada día (te avisa si cambian los porcentajes). Solo para el Grado en Ingeniería de Tecnologías de Telecomunicación de Cuenca. El horario y las fechas de examen salen si pones un archivo `curso.json` en `%APPDATA%\Vigía del Campus` (el formato está al principio de `src/curso.js`).
+- **Marcar como leído** en "Novedades" quita la marca naranja de las asignaturas.
+- Si lleva 3 horas con el ordenador encendido sin poder revisar el campus, te avisa. En Ajustes, "Últimas revisiones" muestra cómo fueron las últimas.
 - **Silencio en el móvil** (en Ajustes): elige unas horas, por ejemplo de 0:00 a 8:00, en las que no te escriba al móvil. Lo que llegue en ese tiempo te llega junto al acabar. En el ordenador se avisa siempre.
 - En "Novedades", pulsa el nombre de una asignatura o una novedad para abrirla en el navegador.
 - Si pulsas una notificación del escritorio que avisa de una sola cosa, se abre directamente en el navegador. Si avisa de varias, se abre la app.
@@ -50,6 +55,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.7.0**: lee el material de los temas plegados (antes faltaba casi todo en algunas asignaturas), entregas sin fecha en el campus (con la del título o la descripción, y sus recordatorios), pantalla "Mi curso" con la evaluación de las guías docentes, "Marcar como leído", aviso "Ya disponible", registro de revisiones y aviso si lleva 3 horas sin poder revisar. "Iniciar sesión" solo sale cuando hace falta.
 - **1.6.0**: resumen semanal de entregas, plazos de los recordatorios a tu elección, comprobación de lo entregado antes del último aviso, y la notificación del escritorio abre la novedad. Arreglos en los avisos guardados durante el silencio.
 - **1.5.0**: recordatorio de entregas 1 día y 2 horas antes, y lista de "Próximas entregas". Arreglado que a veces dejara de revisar cada hora si la conexión se quedaba colgada.
 - **1.4.0**: los cursos de "Asignaturas vigiladas" se pueden plegar, y los ajustes tienen su propia pantalla (la tuerca de arriba).
