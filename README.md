@@ -55,6 +55,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.8.0**: "Mi curso" trae solo, sin preparar nada a mano, el horario del semestre actual, los exámenes y los festivos de tus asignaturas, sacados de la planificación de la Escuela (todo el Grado en Ingeniería de Tecnologías de Telecomunicación de Cuenca).
 - **1.7.0**: lee el material de los temas plegados (antes faltaba casi todo en algunas asignaturas), entregas sin fecha en el campus (con la del título o la descripción, y sus recordatorios), pantalla "Mi curso" con la evaluación de las guías docentes, "Marcar como leído", aviso "Ya disponible", registro de revisiones y aviso si lleva 3 horas sin poder revisar. "Iniciar sesión" solo sale cuando hace falta.
 - **1.6.0**: resumen semanal de entregas, plazos de los recordatorios a tu elección, comprobación de lo entregado antes del último aviso, y la notificación del escritorio abre la novedad. Arreglos en los avisos guardados durante el silencio.
 - **1.5.0**: recordatorio de entregas 1 día y 2 horas antes, y lista de "Próximas entregas". Arreglado que a veces dejara de revisar cada hora si la conexión se quedaba colgada.
