@@ -143,6 +143,8 @@ test('fecha escrita en el título de la tarea (como en Electrónica)', () => {
   assert.strictEqual(dateInName('P9 - Entrega 15/11/2026 (23.59h)'), new Date(2026, 10, 15, 23, 59).getTime());
   assert.strictEqual(dateInName('P10 - Entrega 9/12/2026'), new Date(2026, 11, 9, 23, 59).getTime()); // sin hora
   assert.strictEqual(dateInName('Entrega 31/02/2026'), null); // no existe
+  assert.strictEqual(dateInName('Entrega 15/11/2026 (25.00h)'), null); // hora inválida
+  assert.strictEqual(dateInName('Entrega 15/11/2026 (20.99h)'), null); // minutos inválidos
   assert.strictEqual(dateInName('Práctica 4'), null);
 });
 
@@ -170,6 +172,8 @@ test('fecha escrita en la descripción de la tarea (como en Teoría de la Comuni
   assert.strictEqual(dateInText('15 de diciembre, la memoria', now), at(15, 23, 59)); // sin año ni hora
   assert.strictEqual(dateInText('10 de enero', now), new Date(2027, 0, 10, 23, 59).getTime()); // sin año: el siguiente
   assert.strictEqual(dateInText('31 de febrero de 2027', now), null);
+  assert.strictEqual(dateInText('9 de diciembre de 2026 a las 25:00', now), null);
+  assert.strictEqual(dateInText('15 de setiembre del 2027 a las 9:30', now), new Date(2027, 8, 15, 9, 30).getTime());
   assert.strictEqual(dateInText('', now), null);
   assert.strictEqual(dateInText(undefined, now), null);
 

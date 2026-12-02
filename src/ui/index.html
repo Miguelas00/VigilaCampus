@@ -10,7 +10,7 @@
 <header class="top">
   <div>
     <h1>Vigía del Campus</h1>
-    <p id="status" class="status">Cargando…</p>
+    <p id="status" class="status" aria-live="polite">Cargando…</p>
   </div>
   <div class="actions">
     <button id="login" class="primary" hidden>Iniciar sesión</button>
@@ -26,7 +26,7 @@
   </div>
 </header>
 
-<p id="alert" class="alert" hidden></p>
+<p id="alert" class="alert" role="alert" hidden></p>
 <p id="update" class="alert info" hidden><span id="updateText"></span> <a href="#" id="updateLink">Descargar</a></p>
 
 <main id="mainView" class="grid">
@@ -47,7 +47,7 @@
   </section>
 </main>
 
-<!-- Mi curso: horario y próximas fechas de curso.json; evaluación de las guías docentes (o de curso.json) -->
+<!-- Mi curso: horario y próximas fechas de la Escuela y/o curso.json; evaluación de las guías docentes (o de curso.json) -->
 <main id="courseView" class="course-view" hidden>
   <section class="panel timetable">
     <h2 id="courseTitle">Horario</h2>
@@ -77,24 +77,24 @@
         <option value="180">3 horas</option><option value="360">6 horas</option>
       </select>
     </label>
-    <label>Silencio en el móvil
+    <div class="field">Silencio en el móvil
       <span class="row">
-        <select id="quietFrom"><option value="">Nunca</option></select>
-        <select id="quietTo"></select>
+        <select id="quietFrom" aria-label="Inicio del silencio"><option value="">Nunca</option></select>
+        <select id="quietTo" aria-label="Fin del silencio"></select>
       </span>
-    </label>
+    </div>
     <p class="hint">Los avisos de esas horas te llegan juntos al acabar el silencio. En el ordenador se avisa siempre.</p>
-    <label>Recordatorios de entregas
+    <div class="field">Recordatorios de entregas
       <span class="row">
-        <select id="remind1"><option value="">Desactivado</option></select>
-        <select id="remind2"><option value="">Desactivado</option></select>
+        <select id="remind1" aria-label="Primer recordatorio"><option value="">Desactivado</option></select>
+        <select id="remind2" aria-label="Segundo recordatorio"><option value="">Desactivado</option></select>
       </span>
-    </label>
+    </div>
     <label class="check"><input id="weeklySummary" type="checkbox"> Resumen semanal de entregas (domingo tarde)</label>
     <label class="check"><input id="autostart" type="checkbox"> Abrir al encender el ordenador</label>
     <span class="row">
       <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>
-      <span id="testResult" class="hint"></span>
+      <span id="testResult" class="hint" aria-live="polite"></span>
     </span>
   </section>
 
@@ -105,23 +105,25 @@
       <li>Copia el código que te da (empieza por números y dos puntos) y pégalo aquí.</li>
       <li>Abre tu bot nuevo, escríbele "hola" y pulsa "Detectar mi chat".</li>
     </ol>
-    <label>Código del bot
+    <div class="field">
+      <label for="tgToken">Código del bot</label>
       <span class="row">
         <input id="tgToken" type="password" spellcheck="false" autocomplete="off" placeholder="123456789:AA…">
         <button type="button" id="tgDetect" class="ghost small">Detectar mi chat</button>
       </span>
-    </label>
-    <p id="tgStatus" class="hint"></p>
+    </div>
+    <p id="tgStatus" class="hint" aria-live="polite"></p>
   </section>
 
   <section class="panel settings ntfy">
     <h2>Avisos al móvil por ntfy</h2>
-    <label>Tema de ntfy
+    <div class="field">
+      <label for="topic">Tema de ntfy</label>
       <span class="row">
         <input id="topic" type="text" spellcheck="false" placeholder="vacío = no usar ntfy">
         <button type="button" id="newTopic" class="ghost small">Crear tema</button>
       </span>
-    </label>
+    </div>
     <p class="hint">Instala la app ntfy en el móvil, pulsa + y suscríbete a este mismo tema.
       <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
   </section>

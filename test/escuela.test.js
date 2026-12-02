@@ -85,3 +85,25 @@ test('el archivo del repositorio es válido y no pierde nada al comprobarlo', ()
   // Cada asignatura con horario tiene sus dos exámenes (ordinaria y extraordinaria)
   for (const code of Object.keys(raw.subjects)) assert.strictEqual(s.events.filter(e => e.code === code).length, 2, code);
 });
+
+test('validSchool y schoolCourse rechazan claves de prototipo, kind no permitido y acotan entradas', () => {
+  const malicious = JSON.parse(JSON.stringify(RAW));
+  malicious.subjects['__proto__'] = { short: 'P', name: 'Proto' };
+  malicious.schedule['1'].push(
+    { day: 1, from: '08:00', to: '09:00', code: 'toString', kind: 'Teoría' },
+    { day: 1, from: '08:00', to: '09:00', code: 'constructor', kind: 'Teoría' },
+    { day: 1, from: '08:00', to: '09:00', code: '__proto__', kind: 'Teoría' },
+  );
+  malicious.events.push(
+    { date: '2027-01-16', code: 'toString', kind: 'examen', text: 'Falso' },
+    { date: '2027-01-17', code: '59650', kind: 'script', text: 'Kind no válido' },
+  );
+  const s = validSchool(malicious);
+  assert.strictEqual(s.schedule[1].length, 2);
+  assert.strictEqual(s.events.length, 3);
+  const sc = schoolCourse(s, { 20580: '59650', 999: 'toString' }, dec);
+  assert.deepStrictEqual(Object.keys(sc.courses), ['20580']);
+  // Límite de eventos
+  const big = { ...RAW, events: Array.from({ length: 600 }, () => ({ date: '2027-01-14', kind: 'festivo', text: 'X' })) };
+  assert.strictEqual(validSchool(big).events.length, 500);
+});

@@ -62,3 +62,15 @@ test('descarga la guía con las tres peticiones y sin guía devuelve null', asyn
   assert.ok(urls.some(u => u.endsWith('/GuiaSistemasEvaluacion/web/datos/19634')));
   assert.strictEqual(await fetchGuide(async () => ({ ok: false, mensaje: 'No existe' }), '59650', '2026-27'), null);
 });
+
+test('fetchGuide rechaza idGuia no válido y parseGuide acota partes y líneas', async () => {
+  assert.strictEqual(await fetchGuide(async () => ({ data: [{ idGuia: 'abc' }] }), '59650', '2026-27'), null);
+  assert.strictEqual(await fetchGuide(async () => ({ data: [{ idGuia: -5 }] }), '59650', '2026-27'), null);
+  assert.strictEqual(await fetchGuide(async () => ({ data: [{ idGuia: 1.5 }] }), '59650', '2026-27'), null);
+  const manyParts = { data: Array.from({ length: 40 }, (_, i) => ({ idTipoSE: 1, porcentaje: 2, desSE: 'P' + i, descripcion: 'x'.repeat(1500) })) };
+  const manyLines = { data: { evaluacionContinua: Array.from({ length: 70 }, (_, i) => `<p>L${i}</p>`).join('') } };
+  const g = parseGuide(manyParts, manyLines);
+  assert.strictEqual(g.parts.length, 30);
+  assert.strictEqual(g.parts[0].text.length, 1000);
+  assert.strictEqual(g.criteria[0].lines.length, 50);
+});

@@ -6,7 +6,7 @@ const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
 const { isQuiet } = require('./quiet');
-const { addAwake, isStale, addLog } = require('./health');
+const { addAwake, isStale, staleLimit, addLog } = require('./health');
 const { courseView } = require('./curso');
 const { guideCode, fetchGuide, partsKey } = require('./guias');
 const { schoolUrl, validSchool, schoolCourse } = require('./escuela');
@@ -68,7 +68,7 @@ function toDisk() {
 function save() {
   fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
   // Primero a un archivo temporal y luego se renombra: si el equipo se apaga a mitad, estado.json sigue entero
-  fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(toDisk(), null, 1));
+  fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(toDisk(), null, 1), { mode: 0o600 });
   fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state', publicState());
 }
@@ -88,7 +88,8 @@ function loadCourseInfo() {
 const publicState = () => {
   const inCalendar = new Set(state.deadlines.map(d => d.path));
   const undated = undatedDeadlines(state.snapshot, Date.now()).filter(d => !inCalendar.has(d.path));
-  return { ...state, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()) };
+  const config = { ...state.config, tgToken: '', hasTgToken: Boolean(state.config.tgToken) };
+  return { ...state, config, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()) };
 };
 
 // ---------- Avisos ----------
@@ -232,9 +233,9 @@ async function getJson(url) {
   if (!r.ok) throw new Error(`Planea respondió ${r.status}`);
   return r.json();
 }
-let fetchingGuides = false;
+let fetchingGuides = false, queuedGuides = false;
 async function updateGuides() {
-  if (fetchingGuides) return;
+  if (fetchingGuides) { queuedGuides = true; return; }
   fetchingGuides = true;
   try {
     const watched = state.config.courses || [];
@@ -252,9 +253,13 @@ async function updateGuides() {
     }
     state.guides = guides;
     save();
-    if (changed.length) await notifyAll('Vigía del Campus', `Ha cambiado la evaluación en la guía docente de ${changed.join(', ')}. Míralo en "Mi curso".`);
+    if (changed.length) {
+      await notifyAll('Vigía del Campus', `Ha cambiado la evaluación en la guía docente de ${changed.join(', ')}. Míralo en "Mi curso".`);
+      save();
+    }
   } finally {
     fetchingGuides = false;
+    if (queuedGuides) { queuedGuides = false; setTimeout(updateGuides, 0); }
   }
 }
 
@@ -274,10 +279,11 @@ function schoolView() {
   const s = state.school;
   return s && s.data ? schoolCourse(s.data, watchedCodes()[s.year], Date.now()) : null;
 }
-let fetchingSchool = false;
+let fetchingSchool = false, queuedSchool = false;
 async function updateSchool() {
+  if (fetchingSchool) { queuedSchool = true; return; }
   const year = Object.keys(watchedCodes()).sort().pop();
-  if (fetchingSchool || !year || !/^\d{4}-\d{2}$/.test(year)) return;
+  if (!year || !/^\d{4}-\d{2}$/.test(year)) return;
   fetchingSchool = true;
   try {
     const r = await net.fetch(schoolUrl(year), { signal: AbortSignal.timeout(NET_TIMEOUT) });
@@ -289,6 +295,7 @@ async function updateSchool() {
     save();
   } catch { /* sin conexión: se queda lo que había */ } finally {
     fetchingSchool = false;
+    if (queuedSchool) { queuedSchool = false; setTimeout(updateSchool, 0); }
   }
 }
 const updateCourseData = () => { updateGuides(); updateSchool(); };
@@ -353,14 +360,17 @@ async function runCheck(win, manual, ctx) {
     if (!firstCourseData && (!Object.keys(state.guides).length || !state.school)) { firstCourseData = true; updateCourseData(); }
 
     // Hilos que ya se conocían: de los demás (los nuevos) se lee el principio del mensaje para el aviso
-    // Y las tareas sin fecha ya entregadas, para no volver a abrir su página
-    const knownForums = {}, knownDone = [];
+    // Y las tareas sin fecha ya entregadas (o con fecha ya leída de la descripción), para no volver a abrir ni perderla
+    const knownForums = {}, knownDone = [], knownDue = {};
     for (const [id, c] of Object.entries(state.snapshot || {})) {
       knownForums[id] = Object.keys(c.forums);
-      for (const [mod, it] of Object.entries(c.items)) if (it.done) knownDone.push(mod);
+      for (const [mod, it] of Object.entries(c.items)) {
+        if (it.done) knownDone.push(mod);
+        if (it.dueText) knownDue[mod] = it.dueText;
+      }
     }
     const res = await win.webContents.executeJavaScript(
-      `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)}, ${JSON.stringify(knownDone)})`);
+      `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)}, ${JSON.stringify(knownDone)}, ${JSON.stringify(knownDue)})`);
     if (ctx.cancelled) return;
     if (res.login) return await sessionExpired();
 
@@ -375,6 +385,7 @@ async function runCheck(win, manual, ctx) {
       if (prevCount && !Object.keys(c.items).length) { res.errors[id] = `${c.name || id} apareció vacía`; delete res.result[id]; continue; }
       snapshot[id] = c; // si una falla, se queda su foto anterior
     }
+    ctx.readAny = Object.keys(res.result).length > 0;
     const groups = firstRun ? [] : diffAll(state.snapshot, res.result);
     const undatedBefore = datedUndated();
     state.snapshot = snapshot;
@@ -449,6 +460,7 @@ async function applyDeadlines(events) {
 async function fetchUpcomingEvents() {
   if (!state.config.courses) return null;
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const ctx = { cancelled: false };
   let timer;
   try {
@@ -549,7 +561,8 @@ async function check(manual = false) {
   if (state.running) return;
   state.running = true; state.lastError = null; save();
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
-  const ctx = { cancelled: false };
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const ctx = { cancelled: false, readAny: false };
   const started = Date.now();
   let watchdog, retrySoon = false, status = 'ok';
   try {
@@ -578,7 +591,7 @@ async function check(manual = false) {
     scheduleNext(retrySoon ? RETRY_MS : undefined);
     if (status === 'ok') status = state.needsLogin ? 'login' : (state.lastError ? 'partial' : 'ok');
     logCheck(status, started, manual);
-    if (status === 'ok' || status === 'partial') healthy();
+    if (status === 'ok' || (status === 'partial' && ctx.readAny)) healthy();
     save();
   }
   runDeadlineTasks(retrySoon);
@@ -609,10 +622,12 @@ function watchHealth() {
   awakeSinceOk = addAwake(awakeSinceOk, now - lastTickAt);
   lastTickAt = now;
   // Con la sesión caducada ya hay otro aviso: no se repite
-  if (staleNotified || state.needsLogin || !isStale(awakeSinceOk)) return;
+  if (staleNotified || state.needsLogin || !isStale(awakeSinceOk, state.config.intervalMin)) return;
   staleNotified = true;
+  const hours = Math.round(staleLimit(state.config.intervalMin) / 360000) / 10;
+  const label = `${String(hours).replace('.', ',')} horas`;
   const why = state.running ? 'una revisión se ha quedado atascada.' : (state.lastError || 'no se sabe por qué.');
-  notifyAll('Vigía del Campus', `Llevo más de 3 horas sin poder revisar el campus. Último error: ${why} `
+  notifyAll('Vigía del Campus', `Llevo más de ${label} sin poder revisar el campus. Último error: ${why} `
     + 'Si sigue así, cierra la app desde la bandeja y vuelve a abrirla.', undefined, { kind: 'stale' }).then(save, () => {});
 }
 
@@ -645,8 +660,10 @@ function applyOpenAtLogin() {
     const file = path.join(app.getPath('home'), '.config', 'autostart', 'vigia-del-campus.desktop');
     if (!on) { fs.rmSync(file, { force: true }); return; }
     const exe = process.env.APPIMAGE || process.execPath;
+    if (/[\r\n]/.test(exe)) return;
+    const safeExe = exe.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Vigía del Campus\nExec="${exe}" --hidden\nX-GNOME-Autostart-enabled=true\n`);
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Vigía del Campus\nExec="${safeExe}" --hidden\nX-GNOME-Autostart-enabled=true\n`);
   } else {
     app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
   }
@@ -677,7 +694,10 @@ function openLogin() {
     width: 520, height: 720, title: 'Iniciar sesión en el Campus Virtual', parent: mainWin || undefined,
     autoHideMenuBar: true, webPreferences: { partition: PARTITION, sandbox: true },
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { win.loadURL(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try { if (new URL(url).protocol === 'https:') win.loadURL(url); } catch { /* URL inválida */ }
+    return { action: 'deny' };
+  });
   win.webContents.on('did-navigate', (_e, url) => {
     if (loggedIn(url) && !url.includes('/auth/')) { win.close(); state.needsLogin = false; check(true); }
   });
@@ -724,6 +744,7 @@ ipcMain.handle('tg-detect', async () => {
   } catch (e) { return { error: 'No se pudo comprobar el bot: ' + e.message }; }
 });
 ipcMain.handle('save-config', (_e, cfg) => {
+  if (!cfg || typeof cfg !== 'object') return publicState();
   const c = state.config;
   if (Array.isArray(cfg.courses)) {
     const before = JSON.stringify(c.courses);
@@ -739,10 +760,14 @@ ipcMain.handle('save-config', (_e, cfg) => {
     scheduleNext();
   }
   if (typeof cfg.ntfyTopic === 'string') c.ntfyTopic = cfg.ntfyTopic.trim().replace(/[^\w-]/g, '').slice(0, 64);
-  if (typeof cfg.tgToken === 'string') {
+  if (cfg.clearTgToken === true) {
+    c.tgToken = ''; c.tgChatId = ''; c.tgChatName = '';
+  } else if (typeof cfg.tgToken === 'string') {
     const t = cfg.tgToken.trim();
-    if (t !== c.tgToken) { c.tgChatId = ''; c.tgChatName = ''; } // bot distinto: hay que volver a detectar el chat
-    c.tgToken = /^\d+:[\w-]{20,}$/.test(t) ? t : '';
+    if (t) {
+      if (t !== c.tgToken) { c.tgChatId = ''; c.tgChatName = ''; } // bot distinto: hay que volver a detectar el chat
+      c.tgToken = /^\d+:[\w-]{20,}$/.test(t) ? t : '';
+    }
   }
   if (typeof cfg.openAtLogin === 'boolean' && cfg.openAtLogin !== c.openAtLogin) {
     c.openAtLogin = cfg.openAtLogin;
@@ -766,14 +791,18 @@ app.on('second-instance', showWindow);
 app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
 
 app.whenReady().then(() => {
+  if (state.update && !isNewer(state.update, app.getVersion())) state.update = null;
   // safeStorage solo funciona con la app lista. Si no se puede descifrar (otro usuario u otro PC), hay que volver a pegarlo.
   if (state.config.tgTokenEnc) {
     try { state.config.tgToken = safeStorage.decryptString(Buffer.from(state.config.tgTokenEnc, 'base64')); }
     catch { state.config.tgChatId = ''; state.config.tgChatName = ''; } // sin código, la app pedirá configurarlo otra vez
     delete state.config.tgTokenEnc;
   }
-  // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación…: se deniega todo
-  session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación ni descargas: se deniega todo
+  const ses = session.fromPartition(PARTITION);
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.on('will-download', e => e.preventDefault());
   if (process.platform === 'win32') {
     const AUMID = 'io.github.vigiadelcampus';
     app.setAppUserModelId(AUMID);

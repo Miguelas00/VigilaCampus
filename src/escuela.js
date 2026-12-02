@@ -8,31 +8,42 @@
 const schoolUrl = year => `https://raw.githubusercontent.com/Miguelas00/VigilaCampus/main/datos/gitt-cuenca-${year}.json`;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^\d{2}:\d{2}$/, CODE = /^\d{5}$/;
+const EVENT_KINDS = new Set(['examen', 'festivo', 'clase', 'evaluacion', '']);
+const MAX_SUBJECTS = 200, MAX_SLOTS = 500, MAX_EVENTS = 500;
 const str = (v, max = 300) => typeof v === 'string' && v.length <= max;
 const text = v => (str(v) ? v : undefined);
 
 // Comprueba la forma y se queda solo con lo que está bien escrito (viene de internet)
 function validSchool(d) {
   if (!d || typeof d !== 'object' || !d.subjects || typeof d.subjects !== 'object') return null;
-  const subjects = {};
+  const subjects = Object.create(null);
+  let count = 0;
   for (const [code, s] of Object.entries(d.subjects)) {
-    if (CODE.test(code) && s && str(s.short, 12) && str(s.name)) subjects[code] = { short: s.short, name: s.name };
+    if (count >= MAX_SUBJECTS) break;
+    if (CODE.test(code) && s && str(s.short, 12) && str(s.name)) {
+      subjects[code] = { short: s.short, name: s.name };
+      count++;
+    }
   }
+  const hasSubject = code => typeof code === 'string' && CODE.test(code) && Object.hasOwn(subjects, code);
   const semesters = (Array.isArray(d.semesters) ? d.semesters : [])
     .filter(s => s && [1, 2].includes(s.n) && DATE.test(s.from) && DATE.test(s.to))
+    .slice(0, 4)
     .map(s => ({ n: s.n, from: s.from, to: s.to }));
   const schedule = {};
   for (const n of ['1', '2']) {
     schedule[n] = (Array.isArray(d.schedule && d.schedule[n]) ? d.schedule[n] : [])
-      .filter(s => s && [1, 2, 3, 4, 5].includes(s.day) && TIME.test(s.from) && TIME.test(s.to) && subjects[s.code] && str(s.kind, 40))
+      .filter(s => s && [1, 2, 3, 4, 5].includes(s.day) && TIME.test(s.from) && TIME.test(s.to) && hasSubject(s.code) && str(s.kind, 40))
+      .slice(0, MAX_SLOTS)
       .map(s => ({ day: s.day, from: s.from, to: s.to, code: s.code, kind: s.kind }));
   }
   const events = (Array.isArray(d.events) ? d.events : [])
-    .filter(e => e && DATE.test(e.date) && (e.time === undefined || TIME.test(e.time)) && (e.code === undefined || subjects[e.code])
-      && str(e.kind, 20) && str(e.text))
+    .filter(e => e && DATE.test(e.date) && (e.time === undefined || TIME.test(e.time)) && (e.code === undefined || hasSubject(e.code))
+      && typeof e.kind === 'string' && EVENT_KINDS.has(e.kind) && str(e.text))
+    .slice(0, MAX_EVENTS)
     .map(e => ({ date: e.date, time: e.time, code: e.code, kind: e.kind, text: e.text }));
   return { title: text(d.title), year: text(d.year), updated: DATE.test(d.updated) ? d.updated : undefined, source: text(d.source),
-    scheduleNote: text(d.scheduleNote), semesters, subjects, schedule, events };
+    scheduleNote: text(d.scheduleNote), semesters, subjects: { ...subjects }, schedule, events };
 }
 
 // Semestre de hoy: el que contiene la fecha; antes del primero, el primero; después del último, el último
@@ -47,17 +58,20 @@ function semesterOf(school, now) {
 // codes: {id del campus: código} de las asignaturas vigiladas de ese curso. Devuelve lo mismo que curso.json
 // (courses, schedule y events con el id del campus) para mezclarlo en courseView.
 function schoolCourse(school, codes, now) {
-  if (!school) return null;
-  const byCode = {};
-  for (const [id, code] of Object.entries(codes || {})) if (school.subjects[code]) byCode[code] = id;
+  if (!school || !school.subjects || typeof school.subjects !== 'object') return null;
+  const byCode = Object.create(null);
+  for (const [id, code] of Object.entries(codes || {})) {
+    if (typeof code === 'string' && CODE.test(code) && Object.hasOwn(school.subjects, code)) byCode[code] = id;
+  }
   const ids = Object.values(byCode);
   if (!ids.length) return null;
   const courses = {};
   for (const [code, id] of Object.entries(byCode)) courses[id] = { ...school.subjects[code] };
   const sem = semesterOf(school, now);
-  const schedule = ((sem && school.schedule[sem]) || []).filter(s => byCode[s.code])
+  const hasCode = code => typeof code === 'string' && CODE.test(code) && Object.hasOwn(byCode, code);
+  const schedule = ((sem && school.schedule && school.schedule[sem]) || []).filter(s => s && hasCode(s.code))
     .map(({ code, ...s }) => ({ ...s, course: byCode[code] }));
-  const events = school.events.filter(e => !e.code || byCode[e.code])
+  const events = (school.events || []).filter(e => e && (!e.code || hasCode(e.code)))
     .map(({ code, ...e }) => (code ? { ...e, course: byCode[code] } : e));
   return { title: school.title, updated: school.updated, sources: school.source, scheduleNote: school.scheduleNote,
     courses, schedule, events };

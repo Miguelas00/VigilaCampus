@@ -42,12 +42,14 @@ function render(s) {
   $('remind1').value = rem[0] ? String(rem[0]) : '';
   $('remind2').value = rem[1] ? String(rem[1]) : '';
   if (document.activeElement !== $('topic')) $('topic').value = c.ntfyTopic;
-  if (document.activeElement !== $('tgToken')) $('tgToken').value = c.tgToken;
+  const tgInput = $('tgToken');
+  if (document.activeElement !== tgInput) tgInput.value = '';
+  tgInput.placeholder = c.hasTgToken ? 'Código guardado (pega otro para cambiarlo)' : '123456789:AA…';
   const tg = $('tgStatus');
   tg.className = 'hint' + (c.tgChatId ? ' ok' : '');
   tg.textContent = c.tgChatId
     ? `Conectado al chat de ${c.tgChatName || 'Telegram'}. Los avisos llegarán ahí.`
-    : (c.tgToken ? 'Falta detectar tu chat.' : '');
+    : (c.hasTgToken ? 'Falta detectar tu chat.' : '');
   $('weeklySummary').checked = c.weeklySummary !== false;
   $('autostart').checked = c.openAtLogin;
 }
@@ -61,7 +63,7 @@ function renderCourses(s) {
   if (!s.knownCourses.length) return;
   const recent = new Set();
   // Novedades de los últimos 7 días que no se han marcado como leídas
-  const since = Math.max(Date.now() - 7 * 864e5, s.seenAt || 0);
+  const since = Math.max(Date.now() - 7 * 864e5, s.seenAt ? Date.parse(s.seenAt) || 0 : 0);
   // Por id de la asignatura; el historial anterior a la 1.1.0 no lo guardaba y se compara por nombre
   for (const h of s.history) if (new Date(h.at) > since) h.groups.forEach(g => recent.add(g.id || g.course));
   $('markRead').hidden = !recent.size;
@@ -120,7 +122,7 @@ function renderDeadlines(deadlines, undated, reminders = [24, 2]) {
   $('deadlinesHint').textContent = (reminders.length
     ? `Te aviso al móvil ${reminders.map(reminderLabel).join(' y ')} antes de cada una que no hayas entregado.`
     : 'Recordatorios de entregas desactivados en Ajustes.')
-    + (undated.length ? ' Las que no tienen fecha en el campus no llevan recordatorio.' : '');
+    + (undated.some(d => !d.at) ? ' Las que no tienen fecha no llevan recordatorio.' : '');
   list.replaceChildren();
   for (const d of next) {
     const li = el('li', d.done ? 'done' : (d.at && d.at - now < 864e5 ? 'soon' : null));
@@ -199,6 +201,11 @@ for (const [view, [btn]] of Object.entries(VIEWS)) $(btn).addEventListener('clic
 // Mi curso: horario de la semana (hoy marcado), próximas fechas y cómo se evalúa cada asignatura
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 const dayLabel = ms => new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+const localDate = s => {
+  const m = typeof s === 'string' && s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('es-ES');
+};
 const pct = n => `${String(n).replace('.', ',')} %`;
 let evalCourse = null; // asignatura elegida en "Cómo se evalúa"
 function renderCourseInfo(info) {
@@ -206,14 +213,15 @@ function renderCourseInfo(info) {
   if (!info) { if (!$('courseView').hidden) showView('mainView'); return; }
   const short = id => (info.courses[id] && info.courses[id].short) || '';
   const full = id => (info.courses[id] && info.courses[id].name) || id;
-  // Sin curso.json solo está la evaluación de las guías docentes
+  // Sin horario ni fechas solo está la evaluación de las guías docentes
   for (const s of document.querySelectorAll('#courseView .timetable, #courseView .dates')) s.hidden = !info.hasCalendar;
   $('courseView').classList.toggle('only-eval', !info.hasCalendar);
   $('courseSources').hidden = !info.hasCalendar;
   $('courseTitle').textContent = `Horario · ${info.title}`;
   $('scheduleNote').textContent = info.scheduleNote || '';
   $('eventsNote').textContent = info.eventsNote || '';
-  $('courseSources').textContent = [info.sources, info.updated && `Actualizado el ${new Date(info.updated).toLocaleDateString('es-ES')}.`].filter(Boolean).join(' ');
+  const updated = info.updated && localDate(info.updated);
+  $('courseSources').textContent = [info.sources, updated && `Actualizado el ${updated}.`].filter(Boolean).join(' ');
 
   const now = new Date();
   const today = now.getDay(); // 1 = lunes
@@ -255,6 +263,7 @@ function renderCourseInfo(info) {
   const ids = Object.keys(info.evaluation);
   if (!ids.includes(evalCourse)) evalCourse = ids[0];
   const tabs = $('evalTabs');
+  const keepFocus = tabs.contains(document.activeElement);
   tabs.replaceChildren();
   for (const id of ids) {
     const b = el('button', 'ghost small', short(id) || full(id));
@@ -262,9 +271,11 @@ function renderCourseInfo(info) {
     b.setAttribute('aria-pressed', String(id === evalCourse));
     b.addEventListener('click', () => { evalCourse = id; renderCourseInfo(info); });
     tabs.append(b);
+    if (keepFocus && id === evalCourse) b.focus();
   }
   const ev = $('evaluation');
   ev.replaceChildren();
+  if (!ids.length) ev.append(el('p', 'empty', 'Todavía no hay datos de evaluación disponibles.'));
   for (const [id, c] of Object.entries(info.evaluation)) {
     if (id !== evalCourse) continue;
     const box = el('div', 'eval');
@@ -322,12 +333,22 @@ $('newTopic').addEventListener('click', async () => {
   const topic = await window.vigia.newTopic();
   render(await window.vigia.saveConfig({ ntfyTopic: topic }));
 });
-$('tgToken').addEventListener('change', e => window.vigia.saveConfig({ tgToken: e.target.value }).then(s => {
-  render(s);
-  if (e.target.value.trim() && !s.config.tgToken) $('tgStatus').textContent = 'Ese código no parece válido. Cópialo entero desde BotFather.';
-}));
+$('tgToken').addEventListener('change', e => {
+  const val = e.target.value.trim();
+  const cfg = val ? { tgToken: val } : { clearTgToken: true };
+  window.vigia.saveConfig(cfg).then(s => {
+    e.target.value = '';
+    render(s);
+    if (val && !s.config.hasTgToken) $('tgStatus').textContent = 'Ese código no parece válido. Cópialo entero desde BotFather.';
+  });
+});
 $('tgDetect').addEventListener('click', async () => {
-  await window.vigia.saveConfig({ tgToken: $('tgToken').value }); // por si aún no se guardó
+  const val = $('tgToken').value.trim();
+  if (val) {
+    const s = await window.vigia.saveConfig({ tgToken: val }); // por si aún no se guardó
+    $('tgToken').value = '';
+    render(s);
+  }
   $('tgStatus').className = 'hint';
   $('tgStatus').textContent = 'Comprobando…';
   const r = await window.vigia.tgDetect();
@@ -335,6 +356,7 @@ $('tgDetect').addEventListener('click', async () => {
 });
 $('botfatherLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openBotFather(); });
 $('testPush').addEventListener('click', async () => {
+  if (!state) return;
   const out = $('testResult');
   const c = state.config;
   if (!c.ntfyTopic && !c.tgChatId) { out.textContent = 'Primero configura Telegram o ntfy.'; return; }

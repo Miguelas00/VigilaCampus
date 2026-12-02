@@ -60,3 +60,14 @@ test('sin curso.json, "Mi curso" solo con la evaluación de las guías', () => {
   assert.strictEqual(v.courses[20580].name, 'Teoría de la Comunicación');
   assert.deepStrictEqual(v.dates, []);
 });
+
+test('ignora claves peligrosas y tipos malformados en curso.json', () => {
+  const dirty = JSON.parse('{"courses":{"__proto__":{"short":"X"},"constructor":{"short":"Y"},"20580":{"short":"TC"}},"schedule":[{"day":1,"from":123,"to":"10:00","course":"A"},{"day":1,"from":"09:00","to":"10:00","course":"B"}],"events":[{"date":"2026-12-15","time":99,"text":"Valida"},{"date":"2026-12-16","text":123}],"evaluation":{"__proto__":{"notes":["x"]}}}');
+  const v = courseView(dirty, now, {});
+  assert.strictEqual(({}).short, undefined);
+  assert.deepStrictEqual(Object.keys(v.courses), ['20580']);
+  assert.deepStrictEqual(Object.keys(v.evaluation), []);
+  assert.strictEqual(v.week[0].slots.length, 1);
+  assert.strictEqual(v.week[0].slots[0].course, 'B');
+  assert.deepStrictEqual(v.dates.map(e => e.text), ['Valida']);
+});

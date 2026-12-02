@@ -120,6 +120,7 @@ function toGroups(items) {
 function dateInName(name) {
   const m = String(name).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D{1,4}(\d{1,2})[.:h](\d{2}))?/);
   if (!m) return null;
+  if (m[4] && (+m[4] >= 24 || +m[5] >= 60)) return null;
   const d = new Date(+m[3], m[2] - 1, +m[1], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59);
   return d.getDate() === +m[1] && d.getMonth() === m[2] - 1 ? d.getTime() : null;
 }

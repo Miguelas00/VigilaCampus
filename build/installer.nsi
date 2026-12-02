@@ -27,7 +27,7 @@ SetCompressor /SOLID lzma
 ; Cierra la app y espera hasta 30 s a que Windows suelte el .exe: justo después de cerrarse sigue
 ; ocupado unos segundos y, mientras, no se puede sobrescribir ni borrar.
 !macro CloseApp ID
-  nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /IM "${EXE}" /F'
   StrCpy $0 0
   wait_${ID}:
     IfFileExists "$INSTDIR\${EXE}" 0 free_${ID}
@@ -67,6 +67,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.vigiadelcampus"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
+  IfFileExists "$INSTDIR\${EXE}" 0 +2
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"
 SectionEnd

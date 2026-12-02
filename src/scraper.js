@@ -25,7 +25,8 @@ async function discoverCourses() {
 // knownForums: {idAsignatura: [idDiscusión…]} de la foto anterior. De los hilos que no estén ahí (los nuevos)
 // se lee también el principio del mensaje, como mucho 5 por asignatura. Sin foto anterior no se lee ninguno.
 // knownDone: [idMódulo…] de las tareas sin fecha que ya estaban entregadas en la foto anterior.
-async function scrapeCourses(courseIds, knownForums = {}, knownDone = []) {
+// knownDue: {idMódulo: dueText} de las tareas sin fecha cuya fecha ya se leyó de la descripción (por si falla una lectura).
+async function scrapeCourses(courseIds, knownForums = {}, knownDone = [], knownDue = {}) {
   const P = new DOMParser();
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const textOf = (el, drop) => {
@@ -64,7 +65,7 @@ async function scrapeCourses(courseIds, knownForums = {}, knownDone = []) {
       const subs = [];
       for (const li of doc.querySelectorAll('li.activity')) {
         const mod = li.id.replace('module-', '');
-        if (!mod || items[mod]) continue;
+        if (!/^\d+$/.test(mod) || items[mod]) continue;
         // type (resource, forum, assign…) sirve para el enlace /mod/<type>/view.php?id=<mod>
         const type = (li.className.match(/\bmodtype_([a-z0-9_]+)/) || [])[1];
         // locked: el campus lo muestra pero aún no se puede abrir ("No disponible hasta que...", por fecha o por grupo)
@@ -89,10 +90,11 @@ async function scrapeCourses(courseIds, knownForums = {}, knownDone = []) {
     // Temas plegados ("un tema por página"): la página del curso solo muestra el título del tema y su material
     // está en /course/section.php?id=<data-id> (así pasa en TC, Electrónica, Programación y Redes)
     for (const s of doc.querySelectorAll('li.section.section-summary[data-id]')) {
+      if (!/^\d+$/.test(s.dataset.id)) continue;
       queue.push({ url: new URL(`/course/section.php?id=${s.dataset.id}`, location.origin).href,
         name: textOf(s.querySelector('.sectionname, h3'), HIDDEN) });
     }
-    while (queue.length) { // subsecciones (pueden estar anidadas)
+    while (queue.length && visited.size < 50) { // subsecciones (pueden estar anidadas, con tope de seguridad)
       const s = queue.shift();
       if (visited.has(s.url)) continue;
       visited.add(s.url);
@@ -113,13 +115,16 @@ async function scrapeCourses(courseIds, knownForums = {}, knownDone = []) {
     let asked = 0;
     for (const mod of Object.keys(items).filter(m => items[m].nodue && !items[m].locked)) {
       if (knownDone.includes(mod)) { items[mod].done = true; continue; }
-      if (asked++ >= 20) continue;
+      if (asked++ >= 20) { if (knownDue[mod]) items[mod].dueText = knownDue[mod]; continue; }
       try {
         const page = await get(`/mod/assign/view.php?id=${mod}`);
         if (page.querySelector('.submissionstatussubmitted')) items[mod].done = true;
         const due = dueIn(clean(textOf(page.querySelector('.activity-description'), HIDDEN)));
         if (due) items[mod].dueText = due;
-      } catch (e) { if (e.message === 'LOGIN') throw e; } // sin la página, sale como pendiente
+      } catch (e) {
+        if (e.message === 'LOGIN') throw e;
+        if (knownDue[mod]) items[mod].dueText = knownDue[mod]; // fallo transitorio: conserva la fecha previa
+      }
     }
 
     for (const mod of forumModules) {

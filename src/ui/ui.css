@@ -16,7 +16,6 @@
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-size: 15px; line-height: 1.45; }
 h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
 h2 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
-.panel h2 + * + h2 { margin-top: 28px; }
 
 .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 22px 28px 16px; border-bottom: 2px solid var(--ink); }
 .status { margin: 4px 0 0; color: var(--ink-soft); }
@@ -29,7 +28,7 @@ button.small { padding: 5px 10px; font-size: 14px; }
 button.icon { display: inline-flex; align-items: center; padding: 8px 10px; }
 button.icon[aria-pressed="true"] { background: var(--ink); color: #fff; }
 button:disabled { opacity: .5; cursor: progress; }
-button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--new); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--new); outline-offset: 2px; }
 
 .alert { margin: 12px 28px 0; padding: 10px 14px; border-left: 4px solid var(--error); background: #fbeceb; color: var(--error); }
 .alert.info { border-color: var(--new); background: #fdf5e4; color: #7a5300; }
@@ -59,12 +58,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .settings-view .log { grid-column: 2; grid-row: 3; min-height: 220px; } /* si no cabe, la pantalla de Ajustes baja */
 .settings { display: flex; flex-direction: column; gap: 12px; }
 .settings h2 { margin-bottom: 0; }
-.settings label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-soft); }
+.settings label, .settings .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink-soft); }
 .settings label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); }
 .row { display: flex; gap: 8px; align-items: center; }
 input[type=text], input[type=password], select { font: inherit; color: var(--ink); padding: 7px 9px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; flex: 1; min-width: 0; }
 .hint { margin: -4px 0 0; font-size: 13px; color: var(--ink-soft); }
-.sub { margin: 10px 0 -4px; font-size: 15px; font-weight: 600; }
 .steps { margin: 0; padding-left: 18px; }
 .ok { color: var(--signal); }
 a { color: var(--ink); }
@@ -98,7 +96,7 @@ a { color: var(--ink); }
 /* Mi curso: horario a la izquierda (5 columnas, hoy marcado); a la derecha, próximas fechas y evaluación */
 .course-view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 20px; padding: 18px 28px 24px; overflow: auto; }
 .course-view .timetable { grid-column: 1; grid-row: 1; }
-.course-view .evaluation { grid-column: 1; grid-row: 2; }
+.course-view .evaluation { grid-column: 1; grid-row: 2; min-height: 220px; }
 .course-view .dates { grid-column: 2; grid-row: 1 / -1; }
 .week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .day h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
@@ -132,7 +130,7 @@ a { color: var(--ink); }
 .course-view.only-eval .evaluation { grid-column: 1 / -1; grid-row: 1; }
 
 @media (max-width: 760px) {
-  .grid { grid-template-columns: 1fr; grid-template-rows: none; }
+  .grid { grid-template-columns: 1fr; grid-template-rows: none; overflow: auto; }
   .grid .courses, .grid .deadlines, .grid .feed { grid-column: 1; grid-row: auto; }
   .top { flex-wrap: wrap; }
   .settings-view { grid-template-columns: 1fr; grid-template-rows: none; }

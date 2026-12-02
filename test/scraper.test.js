@@ -116,6 +116,40 @@ test('lee también los temas plegados, que solo tienen su material en section.ph
   assert.ok(!pedidas.includes('/mod/assign/view.php?id=74') && !pedidas.includes('/mod/assign/view.php?id=73'));
 });
 
+test('conserva dueText si falla la tarea, valida ids numéricos y acota a 50 secciones', async () => {
+  pages['/course/view.php?id=6'] = `<title>Curso: TC | Campus Virtual</title><ul>
+    <li class="section" data-id="800"><h3 class="sectionname">General</h3><ul>
+      ${act(81, 'assign', 'Práctica 4')}
+      <li class="activity assign modtype_assign" id="module-bad"><span class="instancename">Raro</span></li>
+    </ul></li>
+    <li class="section section-summary" data-id="abc"><h3 class="sectionname">Malo</h3></li></ul>`;
+  pages['/grade/report/user/index.php?id=6'] = '<table class="user-grade"><tbody></tbody></table>';
+  setup();
+  const prevDue = '9 de diciembre de 2026 a las 8:00.';
+  const c = (await scrapeCourses(['6'], {}, [], { 81: prevDue })).result['6'];
+  assert.strictEqual(c.items['81'].dueText, prevDue); // 404 en /mod/assign/view.php?id=81: conserva fecha previa
+  assert.strictEqual(c.items.bad, undefined); // id no numérico ignorado
+
+  // Tope de 50 páginas en el recorrido de subsecciones
+  const secs = Array.from({ length: 60 }, (_, i) => `<li class="section section-summary" data-id="${900 + i}"><h3 class="sectionname">T${i}</h3></li>`).join('');
+  pages['/course/view.php?id=7'] = `<title>Curso: Largo | Campus Virtual</title><ul>${secs}</ul>`;
+  pages['/grade/report/user/index.php?id=7'] = '<table class="user-grade"><tbody></tbody></table>';
+  let visitedSections = 0;
+  setup();
+  const fetchCampus = global.fetch;
+  global.fetch = async url => {
+    const u = new URL(url, BASE);
+    if (u.pathname === '/course/section.php') {
+      visitedSections++;
+      return { url: u.href, ok: true, text: async () => '<ul></ul>' };
+    }
+    return fetchCampus(url);
+  };
+  const r = await scrapeCourses(['7']);
+  assert.deepStrictEqual(r.errors, {});
+  assert.strictEqual(visitedSections, 50);
+});
+
 test('si el campus pide iniciar sesión (o redirige a RedIRIS) lo indica', async () => {
   setup(true);
   assert.deepStrictEqual(await scrapeCourses(['1']), { login: true });

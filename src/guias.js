@@ -23,7 +23,7 @@ const SUBJECTS = {
 
 // "MEDIOS DE TRANSMISIÓN 26-27", "FUNDAMENTOS DE FÍSICA I 2025-2026" o "DISPOSITIVOS ELECTRÓNICOS (GITT)" → "MEDIOS DE TRANSMISION"…
 function normName(s) {
-  let n = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  let n = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   for (let prev = ''; prev !== n;) {
     prev = n;
     n = n.replace(/\s*(?:[-–(]\s*)?(?:\d{2,4}\s*[-/]\s*\d{2,4}|GITT)\)?$/, '').trim();
@@ -44,17 +44,25 @@ function htmlLines(html) {
   return text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(l => l && !/^-+$/.test(l));
 }
 
+const MAX_PARTS = 30, MAX_LINES = 50, MAX_TEXT = 1000;
+
 // sistemas: respuesta de GuiaSistemasEvaluacion; obs: de GuiaSistemasEvaluacionObservaciones
 // Solo la evaluación continua (idTipoSE 1), que es la de por defecto en la convocatoria ordinaria
 function parseGuide(sistemas, obs) {
-  const parts = ((sistemas && sistemas.data) || [])
-    .filter(p => p.idTipoSE === 1 && Number(p.porcentaje) > 0)
-    .map(p => ({ name: String(p.desSE || '').trim(), weight: Number(p.porcentaje), text: htmlLines(p.descripcion).join(' ') }))
+  const parts = (Array.isArray(sistemas && sistemas.data) ? sistemas.data : [])
+    .filter(p => p && p.idTipoSE === 1 && Number(p.porcentaje) > 0)
+    .slice(0, MAX_PARTS)
+    .map(p => ({
+      name: String(p.desSE || '').trim().slice(0, 200),
+      weight: Number(p.porcentaje),
+      text: htmlLines(p.descripcion).join(' ').slice(0, MAX_TEXT),
+    }))
     .sort((a, b) => b.weight - a.weight);
   const o = (obs && obs.data) || {};
+  const clip = lines => lines.slice(0, MAX_LINES).map(l => l.slice(0, MAX_TEXT));
   const criteria = [
-    ['Para aprobar', [...htmlLines(o.evaluacionContinua), ...htmlLines(o.criteriosEvaluacionConvOrdinaria)]],
-    ['Convocatoria extraordinaria', htmlLines(o.criteriosEvaluacionConvExtraOrdinaria)],
+    ['Para aprobar', clip([...htmlLines(o.evaluacionContinua), ...htmlLines(o.criteriosEvaluacionConvOrdinaria)])],
+    ['Convocatoria extraordinaria', clip(htmlLines(o.criteriosEvaluacionConvExtraOrdinaria))],
   ].filter(([, lines]) => lines.length).map(([title, lines]) => ({ title, lines }));
   return { parts, criteria };
 }
@@ -71,6 +79,7 @@ async function fetchGuide(getJson, code, year) {
   const info = general && general.data && (Array.isArray(general.data) ? general.data[0] : general.data);
   if (!info || !info.idGuia) return null;
   const id = Number(info.idGuia);
+  if (!Number.isInteger(id) || id <= 0) return null;
   const [sistemas, obs] = await Promise.all([
     getJson(`${API}/GuiaSistemasEvaluacion/web/datos/${id}`),
     getJson(`${API}/GuiaSistemasEvaluacionObservaciones/web/datos/${id}`),
