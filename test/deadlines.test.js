@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, toGroups } = require('../src/deadlines');
+const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, reminderKey, isUrgentReminder } = require('../src/deadlines');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const H = 3600000;
@@ -18,12 +18,18 @@ test('solo entregas de las asignaturas vigiladas, con nombre limpio y enlace', (
     ev({ id: '4', courseId: '999' }),
     ev({ id: '5', name: 'Quiz 1 is due', module: 'quiz', type: 'close' }),
     ev({ id: '6', url: 'https://otra-web.com/mod/assign/view.php?id=1' }),
+    ev({ id: '7', name: 'Cierre de Test 2', module: 'quiz', type: 'close', at: at(15, 20) }),
+    ev({ id: '8', name: 'Quiz 3 closes', module: 'quiz', type: 'close', at: at(16, 20) }),
+    ev({ id: '9', name: 'Test 4 se cierra', module: 'quiz', type: 'close', at: at(17, 20) }),
   ], ['22484'], CAMPUS);
-  assert.deepStrictEqual(list.map(d => d.id), ['1', '5', '6', '2']); // ordenadas por fecha
+  assert.deepStrictEqual(list.map(d => d.id), ['1', '5', '6', '2', '7', '8', '9']); // ordenadas por fecha
   assert.strictEqual(list[0].name, 'Práctica 4');
   assert.strictEqual(list[0].path, '/mod/assign/view.php?id=1329706');
   assert.strictEqual(list[1].name, 'Quiz 1');
   assert.strictEqual(list[2].path, ''); // enlace de otra web: sin enlace
+  assert.strictEqual(list[4].name, 'Test 2');
+  assert.strictEqual(list[5].name, 'Quiz 3');
+  assert.strictEqual(list[6].name, 'Test 4');
 });
 
 test('cambio de fecha: solo de lo ya conocido, pendiente y sin vencer', () => {
@@ -35,11 +41,11 @@ test('cambio de fecha: solo de lo ya conocido, pendiente y sin vencer', () => {
   assert.deepStrictEqual(dateChanges([], fresh, now), []);
 });
 
-test('el recordatorio se adelanta a antes del silencio', () => {
+test('el recordatorio se adelanta 15 min antes del silencio', () => {
   assert.strictEqual(sendTime(at(5, 23, 59), 2 * H, 0, 8), at(5, 21, 59)); // fuera del silencio: sin cambios
-  assert.strictEqual(sendTime(at(5, 9), 2 * H, 0, 8), at(4, 23, 59));      // a las 7:00 sería silencio
+  assert.strictEqual(sendTime(at(5, 9), 2 * H, 0, 8), at(4, 23, 45));      // a las 7:00 sería silencio
   assert.strictEqual(sendTime(at(5, 9), 2 * H, null, 8), at(5, 7));        // sin silencio
-  assert.strictEqual(sendTime(at(6, 1), 24 * H, 23, 7), at(4, 22, 59));    // silencio que pasa por medianoche
+  assert.strictEqual(sendTime(at(6, 1), 24 * H, 23, 7), at(4, 22, 45));    // silencio que pasa por medianoche
 });
 
 test('recordatorios de 1 día y de 2 horas', () => {
@@ -58,11 +64,41 @@ test('sin recordatorio de lo entregado ni de lo vencido', () => {
   assert.deepStrictEqual(dueReminders([{ id: '1', at: at(12, 23), done: false }], {}, at(13, 9), null, 8), []);
 });
 
-test('texto de la fecha', () => {
+test('plazos de recordatorio configurables (3 días, 12 h, 1 h o desactivados)', () => {
+  const d = { id: '1', at: at(12, 20, 0), done: false };
+  assert.strictEqual(reminderKey(72), '3d');
+  assert.strictEqual(reminderKey(24), '1d');
+  assert.strictEqual(reminderKey(12), '12h');
+  assert.strictEqual(reminderKey(2), '2h');
+  assert.strictEqual(reminderKey(1), '1h');
+  assert.strictEqual(isUrgentReminder('1h'), true);
+  assert.strictEqual(isUrgentReminder('2h'), true);
+  assert.strictEqual(isUrgentReminder('3h'), true);
+  assert.strictEqual(isUrgentReminder('6h'), false);
+  assert.strictEqual(isUrgentReminder('1d'), false);
+
+  // Desactivados: no avisa nunca
+  assert.deepStrictEqual(dueReminders([d], {}, at(12, 19, 30), null, 8, []), []);
+  // 3 días y 1 hora antes
+  assert.deepStrictEqual(dueReminders([d], {}, at(9, 19, 0), null, 8, [72, 1]), []);
+  assert.deepStrictEqual(dueReminders([d], {}, at(9, 20, 0), null, 8, [72, 1]).map(r => r.kinds), [['3d']]);
+  assert.deepStrictEqual(dueReminders([d], { 1: ['3d'] }, at(12, 18, 0), null, 8, [72, 1]), []);
+  assert.deepStrictEqual(dueReminders([d], { 1: ['3d'] }, at(12, 19, 0), null, 8, [72, 1]).map(r => r.kinds), [['1h']]);
+  // Si ya se mandó el de 1 día y el usuario cambia a 3 días, no repite un aviso menos urgente
+  assert.deepStrictEqual(dueReminders([d], { 1: ['1d'] }, at(12, 10, 0), null, 8, [72, 2]), []);
+  // Pero un aviso más urgente (12h) sí sale después de 1d
+  assert.deepStrictEqual(dueReminders([d], { 1: ['1d'] }, at(12, 8, 0), null, 8, [72, 12]).map(r => r.kinds), [['12h']]);
+});
+
+test('texto de la fecha (incluido el día del cambio de hora)', () => {
   const now = at(2, 10);
   assert.strictEqual(whenText(at(2, 23, 59), now), 'hoy a las 23:59');
   assert.strictEqual(whenText(at(3, 9, 5), now), 'mañana a las 9:05');
   assert.match(whenText(at(12, 23, 14), now), /^el .*12.* a las 23:14$/);
+  // 25 oct 2026: cambio al horario de invierno en España (día de 25 horas)
+  assert.strictEqual(whenText(new Date(2026, 9, 26, 10, 0).getTime(), new Date(2026, 9, 25, 0, 30).getTime()), 'mañana a las 10:00');
+  // Con now = null usa fecha explícita (para avisos guardados durante el silencio)
+  assert.match(whenText(at(3, 9, 5), null), /^el .*3.* a las 9:05$/);
 });
 
 test('los recordatorios se agrupan por asignatura como las novedades', () => {
@@ -71,4 +107,34 @@ test('los recordatorios se agrupan por asignatura como las novedades', () => {
     { id: '7', course: 'C7', changes: [{ text: 'T1', path: '/mod/assign/view.php?id=1' }, { text: 'T3' }] },
     { id: '8', course: 'C8', changes: [{ text: 'T2' }] },
   ]);
+});
+
+test('resumen semanal: domingo desde las 18:00 o lunes mañana, solo pendientes de esa semana', () => {
+  // 6 dic 2026 es domingo; 7 dic lunes; 13 dic domingo siguiente; 14 dic lunes siguiente
+  const list = [
+    { id: '1', at: at(6, 23, 59), done: false },  // domingo noche: entra
+    { id: '2', at: at(9, 12, 0), done: true },    // ya entregada: no entra
+    { id: '3', at: at(13, 23, 59), done: false }, // último día de la semana: entra
+    { id: '4', at: at(14, 9, 0), done: false },   // lunes siguiente: semana siguiente
+    { id: '5', at: at(6, 10, 0), done: false },   // ya vencida: no entra
+  ];
+  assert.strictEqual(weeklySummary(list, null, at(6, 17, 59)), null); // antes de las 18:00
+  const sun = weeklySummary(list, null, at(6, 18, 0));
+  assert.strictEqual(sun.key, '2026-12-07');
+  assert.deepStrictEqual(sun.list.map(d => d.id), ['1', '3']);
+  assert.strictEqual(weeklySummary(list, sun.key, at(6, 19, 0)), null); // ya enviado esa semana
+  assert.strictEqual(weeklySummary(list, sun.key, at(7, 9, 0)), null);  // lunes mañana: tampoco se repite
+
+  // Si el domingo estuvo apagado el PC, sale el lunes por la mañana con la misma clave
+  const mon = weeklySummary(list, null, at(7, 9, 0));
+  assert.strictEqual(mon.key, '2026-12-07');
+  assert.deepStrictEqual(mon.list.map(d => d.id), ['3']);
+  assert.strictEqual(weeklySummary(list, null, at(7, 15, 0)), null); // lunes tarde ya no
+  assert.strictEqual(weeklySummary(list, null, at(8, 10, 0)), null); // martes tampoco
+
+  // Cambio de año: domingo 31 dic 2028 y lunes 1 ene 2029 comparten clave
+  const nye = weeklySummary([], null, new Date(2028, 11, 31, 19, 0).getTime());
+  const nyd = weeklySummary([], null, new Date(2029, 0, 1, 9, 0).getTime());
+  assert.strictEqual(nye.key, '2029-01-01');
+  assert.strictEqual(nyd.key, '2029-01-01');
 });

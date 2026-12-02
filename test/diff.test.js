@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { diffCourse, diffAll, formatMessage, formatTelegram } = require('../src/diff');
+const { diffCourse, diffAll, formatMessage, formatTelegram, singlePath } = require('../src/diff');
 
 const base = () => ({
   name: 'MEDIOS DE TRANSMISIÓN',
@@ -88,4 +88,16 @@ test('formatTelegram enlaza cada cambio y escapa el texto del campus', () => {
     '<b><a href="https://campus/course/view.php?id=7">A &amp; B</a></b>\n'
     + '• <a href="https://campus/mod/forum/discuss.php?d=1">Nuevo aviso: &quot;&lt;b&gt;Hola&lt;/b&gt;&quot;</a>\n'
     + '• Eliminado: &quot;x&quot;');
+});
+
+test('singlePath solo devuelve enlace cuando hay una única novedad con ruta', () => {
+  assert.strictEqual(singlePath([{ id: '7', course: 'X', changes: [{ text: 'A', path: '/mod/assign/view.php?id=1' }] }]),
+    '/mod/assign/view.php?id=1');
+  assert.strictEqual(singlePath([{ id: '7', course: 'X', changes: [{ text: 'Eliminado' }] }]), null);
+  assert.strictEqual(singlePath([{ id: '7', course: 'X', changes: [{ text: 'A', path: '/a' }, { text: 'B', path: '/b' }] }]), null);
+  assert.strictEqual(singlePath([
+    { id: '7', course: 'X', changes: [{ text: 'A', path: '/a' }] },
+    { id: '8', course: 'Y', changes: [{ text: 'B', path: '/b' }] },
+  ]), null);
+  assert.strictEqual(singlePath(undefined), null);
 });

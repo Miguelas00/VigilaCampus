@@ -3,10 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
-const { diffAll, formatMessage, formatTelegram, esc } = require('./diff');
+const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
 const { isQuiet } = require('./quiet');
-const { pickDeadlines, dateChanges, dueReminders, whenText, toGroups } = require('./deadlines');
+const {
+  pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups,
+  isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
+} = require('./deadlines');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const RELEASES = 'https://github.com/Miguelas00/VigilaCampus/releases';
@@ -26,6 +29,8 @@ let state = {
   config: {
     courses: null, intervalMin: 60, ntfyTopic: '', tgToken: '', tgChatId: '', tgChatName: '', openAtLogin: true,
     quietFrom: null, quietTo: 8, // horario de silencio en el móvil (null = sin silencio)
+    reminders: DEFAULT_REMINDERS.slice(), // horas antes de cada entrega (hasta 2 avisos; vacío = desactivados)
+    weeklySummary: true, // resumen semanal de entregas el domingo por la tarde
   },
   knownCourses: [], snapshot: null, history: [],
   lastCheck: null, lastError: null, needsLogin: false, running: false,
@@ -33,6 +38,7 @@ let state = {
   pending: [], // avisos al móvil guardados durante el horario de silencio: {title, message, groups}
   deadlines: [], // entregas próximas del calendario: {id, name, course, courseId, path, at, done}
   reminded: {}, // recordatorios ya enviados de cada entrega: {id: ['1d', '2h']}
+  lastWeekly: null, // lunes ("YYYY-MM-DD") de la última semana con resumen enviado
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -61,11 +67,20 @@ function save() {
 const publicState = () => ({ ...state, snapshot: undefined, nextCheck: nextCheckAt });
 
 // ---------- Avisos ----------
+// Abre una página del campus en el navegador: solo rutas sencillas que empiezan por "/" y nunca otra web
+function openCampus(relPath) {
+  if (typeof relPath === 'string' && /^\/(?!\/)[\w/.?=&-]*$/.test(relPath) && onCampus(CAMPUS + relPath)) {
+    shell.openExternal(CAMPUS + relPath);
+    return true;
+  }
+  return false;
+}
+
 // Límite de tiempo para Telegram, ntfy y GitHub: sin él, una petición colgada podía bloquear la app
 const NET_TIMEOUT = 20000;
-function desktopNotify(title, body) {
+function desktopNotify(title, body, relPath) {
   const n = new Notification({ title, body, icon: ICON });
-  n.on('click', showWindow);
+  n.on('click', () => { if (!openCampus(relPath)) showWindow(); });
   n.show();
 }
 
@@ -113,7 +128,11 @@ async function sendPush(title, message, groups) {
   const errors = groups
     ? await pushNotify(title, formatMessage(groups, CAMPUS), formatTelegram(groups, CAMPUS))
     : await pushNotify(title, message);
-  if (errors.length) state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
+  if (errors.length) {
+    state.lastError = 'No se pudo enviar el aviso al móvil (' + errors.join('; ') + ')';
+  } else if (pushChannels() && state.lastError && state.lastError.startsWith('No se pudo enviar el aviso al móvil')) {
+    state.lastError = null;
+  }
   return errors;
 }
 
@@ -123,34 +142,45 @@ const pushChannels = () => (state.config.ntfyTopic ? 1 : 0) + (state.config.tgTo
 const quietNow = () => isQuiet(new Date().getHours(), state.config.quietFrom, state.config.quietTo);
 
 // El escritorio avisa siempre; al móvil, en el horario de silencio, se guarda para enviarlo al acabar
-async function notifyAll(title, message, groups) {
-  desktopNotify(title, message.slice(0, 250));
-  if (quietNow()) state.pending.push({ title, message, groups });
-  else await sendPush(title, message, groups);
+async function notifyAll(title, message, groups, opts = {}) {
+  desktopNotify(title, message.slice(0, 250), singlePath(groups));
+  if (quietNow()) {
+    if (pushChannels()) state.pending.push({ title, message, groups, ...opts });
+  } else {
+    await sendPush(title, message, groups);
+  }
 }
 
-// Al acabar el silencio envía lo guardado: todas las novedades juntas en un aviso, y los demás avisos aparte.
-// Si un envío no llega a ningún canal (por ejemplo, sin conexión), se vuelve a guardar y se reintenta a los 5 min.
-// Si llega a alguno, no se repite, para no enviarlo dos veces por el canal que sí funcionó.
+// Al acabar el silencio envía lo guardado: las novedades del campus juntas en un aviso, y el resto aparte
+// (recordatorios ya vencidos se descartan). Si un envío no llega a ningún canal (sin conexión), se mantiene
+// en state.pending y se reintenta a los 5 min. Solo se quita de state.pending tras enviarse (así un cierre
+// brusco a mitad de envío no pierde avisos pendientes).
 let flushing = false;
 async function flushPending() {
   if (flushing || !state.pending.length || quietNow()) return;
   flushing = true;
-  const items = state.pending;
-  state.pending = [];
-  const failed = [];
+  const batch = state.pending.slice();
+  const done = new Set();
   const lost = errors => errors.length > 0 && errors.length === pushChannels();
   try {
-    const withGroups = items.filter(i => i.groups);
-    const groups = withGroups.flatMap(i => i.groups);
+    const isNews = i => i.kind === 'news' || (!i.kind && i.groups); // entradas antiguas no llevaban kind
+    const news = batch.filter(isNews);
+    const groups = news.flatMap(i => i.groups);
     if (groups.length) {
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
-      const errors = await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, formatMessage(groups), groups);
-      if (lost(errors)) failed.push(...withGroups);
+      const errors = await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, '', groups);
+      if (!lost(errors)) news.forEach(i => done.add(i));
+    } else {
+      news.forEach(i => done.add(i));
     }
-    for (const i of items) if (!i.groups && lost(await sendPush(i.title, i.message))) failed.push(i);
+    const now = Date.now();
+    for (const i of batch) {
+      if (isNews(i)) continue;
+      if (i.expiresAt && i.expiresAt <= now) { done.add(i); continue; } // entrega ya vencida durante el silencio
+      if (!lost(await sendPush(i.title, i.message, i.groups))) done.add(i);
+    }
   } finally {
-    state.pending = failed.concat(state.pending); // lo que se haya guardado mientras tanto va detrás
+    if (done.size) state.pending = state.pending.filter(i => !done.has(i));
     flushing = false;
     save();
   }
@@ -204,17 +234,24 @@ async function sessionExpired() {
 
 const CHECK_TIMEOUT = 5 * 60000; // una revisión normal tarda unos 30 s
 const RETRY_MS = 5 * 60000;      // tras un fallo de red o de tiempo, se reintenta a los 5 min y no a la hora
+const REFRESH_TIMEOUT = 25000;   // comprobación rápida del calendario antes de avisos de última hora (<= 3 h)
+const FRESH_MS = 5 * 60000;      // si el calendario se leyó hace menos de 5 min, no hace falta releerlo
+let deadlinesFreshAt = 0;
 
 // La revisión en sí, en la ventana oculta. Si se pasa de tiempo, ctx.cancelled pasa a true
 // y lo que quede de ella ya no cambia la foto ni avisa.
 async function runCheck(win, manual, ctx) {
     await win.loadURL(MY_URL);
     // Sin sesión, el campus manda al SSO de la UCLM (RedIRIS). Si allí la sesión sigue viva, vuelve solo al campus.
-    if (!(await waitForCampus(win)) && !(await trySso(win))) return await sessionExpired();
+    if (!(await waitForCampus(win)) && !(await trySso(win))) return ctx.cancelled ? undefined : await sessionExpired();
+    if (ctx.cancelled) return;
     if (!win.webContents.getURL().startsWith(MY_URL)) await win.loadURL(MY_URL);
+    if (ctx.cancelled) return;
     state.needsLogin = false;
 
-    state.knownCourses = await win.webContents.executeJavaScript(`(${discoverCourses})()`);
+    const known = await win.webContents.executeJavaScript(`(${discoverCourses})()`);
+    if (ctx.cancelled) return;
+    state.knownCourses = known;
     if (!state.config.courses && state.knownCourses.length) state.config.courses = defaultCourses(state.knownCourses);
     if (!state.config.courses) throw new Error('no se encontraron asignaturas en "Mis cursos"');
 
@@ -228,7 +265,10 @@ async function runCheck(win, manual, ctx) {
 
     const firstRun = !state.snapshot;
     const snapshot = { ...(state.snapshot || {}) };
+    const activeCourses = state.config.courses || [];
     for (const [id, c] of Object.entries(res.result)) {
+      // Si el usuario desmarcó la asignatura durante la lectura, no se vuelve a guardar ni avisa
+      if (!activeCourses.includes(id)) { delete res.result[id]; continue; }
       // Página vacía (mantenimiento, error del campus): no se toma como "todo eliminado"
       const prevCount = snapshot[id] ? Object.keys(snapshot[id].items).length : 0;
       if (prevCount && !Object.keys(c.items).length) { res.errors[id] = `${c.name || id} apareció vacía`; delete res.result[id]; continue; }
@@ -237,7 +277,7 @@ async function runCheck(win, manual, ctx) {
     const groups = firstRun ? [] : diffAll(state.snapshot, res.result);
     state.snapshot = snapshot;
 
-    const errs = Object.entries(res.errors);
+    const errs = Object.entries(res.errors).filter(([id]) => activeCourses.includes(id));
     if (errs.length) state.lastError = `No se pudieron leer ${errs.length} asignatura(s): ${errs.map(e => e[1]).join('; ')}`;
 
     if (firstRun) {
@@ -245,43 +285,143 @@ async function runCheck(win, manual, ctx) {
     } else if (groups.length) {
       state.history.unshift({ at: new Date().toISOString(), groups });
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
-      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), groups);
+      await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), groups, { kind: 'news' });
     } else if (manual) {
       state.history.unshift({ at: new Date().toISOString(), groups: [], note: 'Sin novedades.' });
     }
     state.history = state.history.slice(0, 200);
 
+    if (ctx.cancelled) return;
     // Entregas del calendario. Si no se pueden leer, se quedan las de la revisión anterior.
     try {
       const events = await win.webContents.executeJavaScript(`(${upcomingEvents})()`);
       if (ctx.cancelled) return;
-      const now = Date.now();
-      const fresh = pickDeadlines(events, state.config.courses, CAMPUS);
-      const changed = dateChanges(state.deadlines, fresh, now);
-      // Se olvidan los recordatorios de lo que ya no está y de lo que cambió de fecha (vuelven a empezar)
-      state.reminded = Object.fromEntries(Object.entries(state.reminded)
-        .filter(([id]) => fresh.some(d => d.id === id) && !changed.some(d => d.id === id)));
-      state.deadlines = fresh;
-      if (changed.length) {
-        const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, now)}` })));
-        await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega', formatMessage(groups), groups);
-      }
+      await applyDeadlines(events);
     } catch (e) {
+      if (ctx.cancelled) return;
       state.lastError = (state.lastError ? state.lastError + ' ' : '') + 'No se pudieron leer las entregas del calendario: ' + e.message;
     }
 }
 
-// Recordatorios de entregas: 1 día y 2 horas antes (adelantados si caen en el silencio). Se mira cada minuto.
-// Se marcan como enviados antes de enviar: si falla el envío, no se repite cada minuto.
-async function remindDeadlines() {
+// Actualiza state.deadlines con los eventos leídos del calendario y avisa si cambia alguna fecha.
+async function applyDeadlines(events) {
   const now = Date.now();
-  const due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo);
-  if (!due.length) return;
-  for (const r of due) state.reminded[r.deadline.id] = [...(state.reminded[r.deadline.id] || []), ...r.kinds];
-  save();
-  const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: vence ${whenText(r.deadline.at, now)}` })));
-  await notifyAll(due.length > 1 ? `Recordatorio: ${due.length} entregas` : 'Recordatorio de entrega', formatMessage(groups), groups);
-  save();
+  deadlinesFreshAt = now;
+  const fresh = pickDeadlines(events, state.config.courses || [], CAMPUS);
+  const changed = dateChanges(state.deadlines, fresh, now);
+  // Se olvidan los recordatorios de lo que ya no está y de lo que cambió de fecha (vuelven a empezar)
+  state.reminded = Object.fromEntries(Object.entries(state.reminded)
+    .filter(([id]) => fresh.some(d => d.id === id) && !changed.some(d => d.id === id)));
+  state.deadlines = fresh;
+  if (changed.length) {
+    // Si la nueva fecha ya entra en el plazo de un recordatorio, este aviso de cambio cuenta por él (evita doble aviso)
+    for (const r of dueReminders(changed, {}, now, state.config.quietFrom, state.config.quietTo, state.config.reminders)) {
+      state.reminded[r.deadline.id] = r.kinds;
+    }
+    const ref = quietNow() ? null : now; // si se guarda hasta mañana, fecha explícita para que "mañana" no quede desfasado
+    const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, ref)}` })));
+    const expiresAt = Math.max(...changed.map(d => d.at));
+    await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega',
+      formatMessage(groups), groups, { kind: 'deadline', expiresAt });
+  }
+}
+
+// Lee el calendario del campus (una petición, sin releer las asignaturas) con límite de 25 s.
+// Devuelve los eventos o null si falla, caducó la sesión o se pasa de tiempo (nunca toca lastError).
+async function fetchUpcomingEvents() {
+  if (!state.config.courses) return null;
+  const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
+  const ctx = { cancelled: false };
+  let timer;
+  try {
+    const work = (async () => {
+      await win.loadURL(MY_URL);
+      if (ctx.cancelled) return null;
+      if (!(await waitForCampus(win)) && !(await trySso(win))) return null;
+      if (ctx.cancelled) return null;
+      if (!win.webContents.getURL().startsWith(MY_URL)) await win.loadURL(MY_URL);
+      if (ctx.cancelled) return null;
+      const events = await win.webContents.executeJavaScript(`(${upcomingEvents})()`);
+      return ctx.cancelled ? null : events;
+    })();
+    work.catch(() => {});
+    return await Promise.race([
+      work,
+      new Promise(r => { timer = setTimeout(() => { ctx.cancelled = true; r(null); }, REFRESH_TIMEOUT); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    win.destroy();
+  }
+}
+
+// Recordatorios de entregas (plazos configurables, adelantados 15 min antes del silencio). Se mira cada minuto.
+// Se marcan como enviados antes de enviar: si falla el envío, no se repite cada minuto.
+let reminding = false;
+async function remindDeadlines(skipRefresh = false) {
+  if (reminding || state.running) return;
+  reminding = true;
+  try {
+    let now = Date.now();
+    let due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
+    if (!due.length) return;
+
+    // Antes de un aviso de última hora (<= 3 h), comprueba si ya se ha entregado (salvo calendario reciente o sin red)
+    if (!skipRefresh && due.some(r => r.kinds.some(isUrgentReminder)) && !state.needsLogin && now - deadlinesFreshAt > FRESH_MS) {
+      const freshBefore = deadlinesFreshAt;
+      const events = await fetchUpcomingEvents();
+      if (state.running) return; // empezó una revisión manual mientras tanto: al acabar volverá a comprobar
+      if (events && deadlinesFreshAt === freshBefore) {
+        await applyDeadlines(events);
+        save();
+      }
+      // Recalcula siempre tras la espera (pudo terminar un check(), cambiar ajustes o vencer la entrega)
+      now = Date.now();
+      due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo, state.config.reminders);
+      if (!due.length) return;
+    }
+
+    for (const r of due) state.reminded[r.deadline.id] = [...(state.reminded[r.deadline.id] || []), ...r.kinds];
+    save();
+    const ref = quietNow() ? null : now;
+    const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: vence ${whenText(r.deadline.at, ref)}` })));
+    const expiresAt = Math.max(...due.map(r => r.deadline.at));
+    await notifyAll(due.length > 1 ? `Recordatorio: ${due.length} entregas` : 'Recordatorio de entrega',
+      formatMessage(groups), groups, { kind: 'reminder', expiresAt });
+    save();
+  } finally {
+    reminding = false;
+  }
+}
+
+// Resumen semanal de entregas: domingo desde las 18:00 (o lunes mañana si el PC estuvo apagado el domingo).
+// Solo avisa si hay entregas pendientes esa semana y tras haber leído el calendario recientemente.
+let sendingWeekly = false;
+async function sendWeeklySummary() {
+  if (sendingWeekly || state.running || !state.config.weeklySummary || !state.snapshot || quietNow()) return;
+  const now = Date.now();
+  if (!deadlinesFreshAt || now - deadlinesFreshAt > 7 * 3600000) return;
+  const w = weeklySummary(state.deadlines, state.lastWeekly, now);
+  if (!w) return;
+  sendingWeekly = true;
+  try {
+    state.lastWeekly = w.key;
+    save();
+    if (!w.list.length) return;
+    const groups = toGroups(w.list.map(d => ({ deadline: d, text: `${d.name}: vence ${whenText(d.at, now)}` })));
+    await notifyAll(w.list.length > 1 ? `Resumen semanal: ${w.list.length} entregas` : 'Resumen semanal: 1 entrega',
+      formatMessage(groups), groups, { kind: 'weekly' });
+    save();
+  } finally {
+    sendingWeekly = false;
+  }
+}
+
+async function runDeadlineTasks(offline = false) {
+  await remindDeadlines(offline);
+  if (!offline) await sendWeeklySummary();
 }
 
 // Una revisión con límite de tiempo: si una petición se queda colgada (Wi-Fi que va y viene al arrancar
@@ -316,7 +456,7 @@ async function check(manual = false) {
     scheduleNext(retrySoon ? RETRY_MS : undefined);
     save();
   }
-  remindDeadlines();
+  runDeadlineTasks(retrySoon);
 }
 
 // Por defecto: las asignaturas del curso académico más reciente que aparezca en "Mis cursos".
@@ -329,13 +469,14 @@ function defaultCourses(list) {
 // ---------- Programación ----------
 // Cada minuto se mira si ya toca revisar. Antes había una sola cuenta atrás de una hora, que una suspensión
 // del PC (también el "modo de espera moderno") o una revisión colgada podían dejar sin cumplirse durante horas.
-let nextCheckAt = null;
+let nextCheckAt = null, resumeUntil = 0;
 function scheduleNext(ms = state.config.intervalMin * 60000) {
   nextCheckAt = new Date(Date.now() + ms).toISOString();
 }
 function tick() {
-  if (!state.running && nextCheckAt && Date.now() >= Date.parse(nextCheckAt)) check();
-  remindDeadlines();
+  if (state.running || Date.now() < resumeUntil) return; // espera a que acabe check() o reconecte el Wi-Fi tras despertar
+  if (nextCheckAt && Date.now() >= Date.parse(nextCheckAt)) { check(); return; }
+  runDeadlineTasks();
 }
 
 // ---------- Inicio con el sistema ----------
@@ -382,6 +523,7 @@ function openLogin() {
   win.webContents.on('did-navigate', (_e, url) => {
     if (loggedIn(url) && !url.includes('/auth/')) { win.close(); state.needsLogin = false; check(true); }
   });
+  win.on('closed', () => { loginWin = null; });
   win.loadURL(MY_URL);
 }
 
@@ -406,10 +548,7 @@ ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los a
 ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));
 ipcMain.handle('open-botfather', () => shell.openExternal('https://t.me/BotFather'));
 ipcMain.handle('open-update', () => shell.openExternal(`${RELEASES}/latest`));
-// Abre una página del campus en el navegador: solo rutas sencillas que empiezan por "/" y nunca otra web
-ipcMain.handle('open-campus', (_e, path) => {
-  if (typeof path === 'string' && /^\/(?!\/)[\w/.?=&-]*$/.test(path) && onCampus(CAMPUS + path)) shell.openExternal(CAMPUS + path);
-});
+ipcMain.handle('open-campus', (_e, relPath) => { openCampus(relPath); });
 // Busca el último chat que escribió al bot (el usuario le manda cualquier mensaje antes de pulsar el botón).
 ipcMain.handle('tg-detect', async () => {
   const c = state.config;
@@ -450,6 +589,11 @@ ipcMain.handle('save-config', (_e, cfg) => {
   const hour = h => Number.isInteger(h) && h >= 0 && h < 24;
   if ('quietFrom' in cfg && (cfg.quietFrom === null || hour(cfg.quietFrom))) c.quietFrom = cfg.quietFrom;
   if (hour(cfg.quietTo)) c.quietTo = cfg.quietTo;
+  if (Array.isArray(cfg.reminders)) {
+    const valid = [...new Set(cfg.reminders.map(Number).filter(h => REMINDER_HOURS.includes(h)))];
+    c.reminders = valid.sort((a, b) => b - a).slice(0, 2);
+  }
+  if (typeof cfg.weeklySummary === 'boolean') c.weeklySummary = cfg.weeklySummary;
   save();
   flushPending(); // si se quita o acorta el silencio, lo guardado se envía ya
   return publicState();
@@ -492,6 +636,10 @@ app.whenReady().then(() => {
   // Al despertar, si ya tocaba revisar, se revisa a los 15 s (el Wi-Fi tarda en reconectar).
   // Si el PC no avisa al despertar (modo de espera moderno), el aviso de cada minuto lo recoge igual.
   powerMonitor.on('resume', () => {
-    if (!state.running && (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt))) { scheduleNext(15000); save(); }
+    resumeUntil = Date.now() + 15000; // al despertar, da margen al Wi-Fi antes de enviar avisos o revisar
+    if (!state.running && (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt))) {
+      scheduleNext(15000);
+      save();
+    }
   });
 });

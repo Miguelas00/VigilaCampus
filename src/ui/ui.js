@@ -26,15 +26,18 @@ function render(s) {
   $('update').hidden = !s.update;
   $('updateText').textContent = s.update ? `Hay una versión nueva de Vigía del Campus (${s.update}). Instálala encima: conservas tus ajustes.` : '';
 
+  const c = s.config;
+  const rem = Array.isArray(c.reminders) ? c.reminders : [24, 2];
   renderCourses(s);
-  renderDeadlines(s.deadlines || []);
+  renderDeadlines(s.deadlines || [], rem);
   renderHistory(s.history);
 
-  const c = s.config;
   $('interval').value = String(c.intervalMin);
   $('quietFrom').value = c.quietFrom == null ? '' : String(c.quietFrom);
   $('quietTo').value = String(c.quietTo);
   $('quietTo').disabled = c.quietFrom == null;
+  $('remind1').value = rem[0] ? String(rem[0]) : '';
+  $('remind2').value = rem[1] ? String(rem[1]) : '';
   if (document.activeElement !== $('topic')) $('topic').value = c.ntfyTopic;
   if (document.activeElement !== $('tgToken')) $('tgToken').value = c.tgToken;
   const tg = $('tgStatus');
@@ -42,6 +45,7 @@ function render(s) {
   tg.textContent = c.tgChatId
     ? `Conectado al chat de ${c.tgChatName || 'Telegram'}. Los avisos llegarán ahí.`
     : (c.tgToken ? 'Falta detectar tu chat.' : '');
+  $('weeklySummary').checked = c.weeklySummary !== false;
   $('autostart').checked = c.openAtLogin;
 }
 
@@ -96,13 +100,18 @@ function campusLink(text, path, title) {
   return a;
 }
 
+const reminderLabel = h => (h % 24 === 0 ? `${h / 24} día${h > 24 ? 's' : ''}` : `${h} hora${h > 1 ? 's' : ''}`);
+
 // Entregas que aún no han vencido: primero las pendientes y después las entregadas, cada grupo por fecha.
 // En rojo las pendientes de menos de 24 horas.
-function renderDeadlines(deadlines) {
+function renderDeadlines(deadlines, reminders = [24, 2]) {
   const list = $('deadlines');
   const now = Date.now();
   const next = deadlines.filter(d => d.at > now).sort((a, b) => a.done - b.done || a.at - b.at);
   $('deadlinesPanel').hidden = !next.length;
+  $('deadlinesHint').textContent = reminders.length
+    ? `Te aviso al móvil ${reminders.map(reminderLabel).join(' y ')} antes de cada una que no hayas entregado.`
+    : 'Recordatorios de entregas desactivados en Ajustes.';
   list.replaceChildren();
   for (const d of next) {
     const li = el('li', d.done ? 'done' : (d.at - now < 864e5 ? 'soon' : null));
@@ -165,7 +174,19 @@ for (let h = 0; h < 24; h++) {
 }
 $('quietFrom').addEventListener('change', e => window.vigia.saveConfig({ quietFrom: e.target.value === '' ? null : Number(e.target.value) }).then(render));
 $('quietTo').addEventListener('change', e => window.vigia.saveConfig({ quietTo: Number(e.target.value) }).then(render));
+for (const h of [72, 48, 24, 12, 6, 3, 2, 1]) {
+  const opt = () => { const o = el('option', null, `${reminderLabel(h)} antes`); o.value = String(h); return o; };
+  $('remind1').append(opt());
+  $('remind2').append(opt());
+}
+function saveReminders() {
+  const vals = [$('remind1').value, $('remind2').value].filter(Boolean).map(Number);
+  window.vigia.saveConfig({ reminders: vals }).then(render);
+}
+$('remind1').addEventListener('change', saveReminders);
+$('remind2').addEventListener('change', saveReminders);
 $('topic').addEventListener('change', e => window.vigia.saveConfig({ ntfyTopic: e.target.value }).then(render));
+$('weeklySummary').addEventListener('change', e => window.vigia.saveConfig({ weeklySummary: e.target.checked }).then(render));
 $('autostart').addEventListener('change', e => window.vigia.saveConfig({ openAtLogin: e.target.checked }).then(render));
 $('newTopic').addEventListener('click', async () => {
   const topic = await window.vigia.newTopic();

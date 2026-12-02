@@ -34,7 +34,7 @@
   <section id="deadlinesPanel" class="panel deadlines" hidden>
     <h2>Próximas entregas</h2>
     <ul id="deadlines" class="deadline-list"></ul>
-    <p class="hint">Te aviso al móvil 1 día y 2 horas antes de cada una que no hayas entregado.</p>
+    <p id="deadlinesHint" class="hint">Te aviso al móvil 1 día y 2 horas antes de cada una que no hayas entregado.</p>
   </section>
 
   <section class="panel feed">
@@ -60,6 +60,13 @@
       </span>
     </label>
     <p class="hint">Los avisos de esas horas te llegan juntos al acabar el silencio. En el ordenador se avisa siempre.</p>
+    <label>Recordatorios de entregas
+      <span class="row">
+        <select id="remind1"><option value="">Desactivado</option></select>
+        <select id="remind2"><option value="">Desactivado</option></select>
+      </span>
+    </label>
+    <label class="check"><input id="weeklySummary" type="checkbox"> Resumen semanal de entregas (domingo tarde)</label>
     <label class="check"><input id="autostart" type="checkbox"> Abrir al encender el ordenador</label>
     <span class="row">
       <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>

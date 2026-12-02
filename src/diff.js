@@ -64,4 +64,11 @@ function formatTelegram(groups, base) {
     + g.changes.map(c => `• ${link(textOf(c), c.path)}` + (c.detail ? `\n  <i>${esc(c.detail)}</i>` : '')).join('\n')).join('\n\n');
 }
 
-module.exports = { diffCourse, diffAll, formatMessage, formatTelegram, esc };
+// Si solo hay un cambio y tiene enlace dentro del campus, devuelve su ruta (para abrirlo al pulsar la notificación).
+function singlePath(groups) {
+  if (!Array.isArray(groups) || groups.length !== 1 || groups[0].changes.length !== 1) return null;
+  const ch = groups[0].changes[0];
+  return ch && typeof ch === 'object' && ch.path ? ch.path : null;
+}
+
+module.exports = { diffCourse, diffAll, formatMessage, formatTelegram, esc, singlePath };

@@ -31,10 +31,12 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
 - Cada novedad lleva su enlace directo: el material, el hilo del foro o tus notas. En Telegram se pulsa la propia novedad; en ntfy el enlace va debajo.
 - Los avisos nuevos de los foros traen el principio del mensaje del profesor, para saber de qué va sin abrirlo.
-- **Recordatorio de entregas**: lee las entregas del calendario del campus y te avisa **1 día y 2 horas antes** de cada tarea o cuestionario que aún no hayas entregado. Si el aviso cae en tu horario de silencio, te llega justo antes de que empiece. Si un profesor cambia la fecha de una entrega, también te avisa.
-- En **Próximas entregas**, encima de "Novedades", salen primero las pendientes (en rojo las que vencen en menos de 24 horas) y después las ya entregadas, en gris. Pulsa una para abrir la tarea en el navegador. Que ya la has entregado lo sabe en la siguiente revisión: si entregas a última hora, puede llegarte igual el aviso de las 2 horas.
+- **Recordatorio de entregas**: lee las entregas del calendario del campus y te avisa antes de cada tarea o cuestionario que aún no hayas entregado: por defecto **1 día y 2 horas antes**, y en Ajustes puedes elegir otros plazos (de 1 hora a 3 días) o desactivarlo. Antes de un aviso de 3 horas o menos, vuelve a mirar si ya la has entregado. Si el aviso cae en tu horario de silencio, te llega un poco antes de que empiece. Si un profesor cambia la fecha de una entrega, también te avisa.
+- **Resumen semanal**: el domingo por la tarde te llega un mensaje con las entregas pendientes de la semana (o el lunes por la mañana, si el domingo estuvo apagado el ordenador). Se desactiva en Ajustes.
+- En **Próximas entregas**, encima de "Novedades", salen primero las pendientes (en rojo las que vencen en menos de 24 horas) y después las ya entregadas, en gris. Pulsa una para abrir la tarea en el navegador.
 - **Silencio en el móvil** (en Ajustes): elige unas horas, por ejemplo de 0:00 a 8:00, en las que no te escriba al móvil. Lo que llegue en ese tiempo te llega junto al acabar. En el ordenador se avisa siempre.
 - En "Novedades", pulsa el nombre de una asignatura o una novedad para abrirla en el navegador.
+- Si pulsas una notificación del escritorio que avisa de una sola cosa, se abre directamente en el navegador. Si avisa de varias, se abre la app.
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
 - Si el campus cierra la sesión, la app intenta volver a entrar con el botón de la cuenta UCLM, como harías tú. Si hace falta tu contraseña, te avisa para que pulses **Iniciar sesión**.
@@ -48,6 +50,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.6.0**: resumen semanal de entregas, plazos de los recordatorios a tu elección, comprobación de lo entregado antes del último aviso, y la notificación del escritorio abre la novedad. Arreglos en los avisos guardados durante el silencio.
 - **1.5.0**: recordatorio de entregas 1 día y 2 horas antes, y lista de "Próximas entregas". Arreglado que a veces dejara de revisar cada hora si la conexión se quedaba colgada.
 - **1.4.0**: los cursos de "Asignaturas vigiladas" se pueden plegar, y los ajustes tienen su propia pantalla (la tuerca de arriba).
 - **1.3.0**: los avisos de los foros traen el principio del mensaje, y hay horario de silencio en el móvil.

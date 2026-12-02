@@ -38,7 +38,7 @@ async function scrapeCourses(courseIds, knownForums = {}) {
   async function get(url) {
     // Límite de 30 s por página: una petición colgada no debe dejar la revisión esperando para siempre
     const r = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(30000) });
-    if (r.url.includes('/login/')) throw new Error('LOGIN');
+    if (r.url.includes('/login/') || new URL(r.url).origin !== location.origin) throw new Error('LOGIN');
     if (!r.ok) throw new Error(`HTTP ${r.status} en ${url}`);
     return P.parseFromString(await r.text(), 'text/html');
   }
@@ -135,11 +135,17 @@ async function scrapeCourses(courseIds, knownForums = {}) {
 // "Próximos eventos" del calendario, con el mismo servicio interno que usa la página del calendario de Moodle.
 // Solo lee. done = el campus ya no ofrece "Agregar entrega" o "Intentar cuestionario" (comprobado: es lo ya entregado).
 async function upcomingEvents() {
+  for (let i = 0; i < 20 && (typeof M === 'undefined' || !M.cfg || !M.cfg.sesskey); i++) {
+    await new Promise(r => setTimeout(r, 250));
+  }
+  if (typeof M === 'undefined' || !M.cfg || !M.cfg.sesskey) throw new Error('no se pudo iniciar el calendario');
   const call = [{ index: 0, methodname: 'core_calendar_get_calendar_upcoming_view', args: { courseid: 1, categoryid: 0 } }];
   const r = await fetch(`/lib/ajax/service.php?sesskey=${M.cfg.sesskey}&info=core_calendar_get_calendar_upcoming_view`, {
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(call), signal: AbortSignal.timeout(30000),
   });
+  if (r.url.includes('/login/') || new URL(r.url).origin !== location.origin) throw new Error('sesión caducada');
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const [res] = await r.json();
   if (!res || res.error) throw new Error((res && res.exception && res.exception.message) || 'sin respuesta');
   return res.data.events.map(e => ({

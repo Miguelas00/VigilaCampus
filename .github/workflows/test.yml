@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1 # los tests no abren Electron
+      - run: npm test
+        env:
+          TZ: Europe/Madrid
+      - name: Comprobar versión del instalador
+        run: node -e 'const v = require("./package.json").version, nsi = require("fs").readFileSync("build/installer.nsi", "utf8"); if (!nsi.includes("!define VERSION \"" + v + "\"")) { console.error("build/installer.nsi no coincide con package.json (" + v + ")"); process.exit(1); }'

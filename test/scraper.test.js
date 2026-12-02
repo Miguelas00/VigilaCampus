@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { JSDOM } = require('jsdom');
-const { scrapeCourses, discoverCourses } = require('../src/scraper');
+const { scrapeCourses, discoverCourses, upcomingEvents } = require('../src/scraper');
 
 const BASE = 'https://campusvirtual.uclm.es';
 const act = (id, type, name, extra = '') =>
@@ -83,9 +83,39 @@ test('no sigue una subsección que enlaza a otra web', async () => {
   assert.ok(pedidas.every(o => o === BASE), 'solo se piden páginas del campus');
 });
 
-test('si el campus pide iniciar sesión lo indica', async () => {
+test('si el campus pide iniciar sesión (o redirige a RedIRIS) lo indica', async () => {
   setup(true);
   assert.deepStrictEqual(await scrapeCourses(['1']), { login: true });
+  global.fetch = async () => ({ url: 'https://fpp.sir2.rediris.es/saml', ok: true, text: async () => '' });
+  assert.deepStrictEqual(await scrapeCourses(['1']), { login: true });
+});
+
+test('upcomingEvents lee eventos y detecta errores HTTP o redirección al login', async () => {
+  setup();
+  global.M = { cfg: { sesskey: 'k123' } };
+  try {
+    global.fetch = async () => ({
+      url: BASE + '/lib/ajax/service.php', ok: true,
+      json: async () => [{ error: false, data: { events: [
+        { id: 1, name: 'Vencimiento de P1', eventtype: 'due', modulename: 'assign', timesort: 1797113640,
+          course: { id: 7, fullname: 'REDES' }, url: BASE + '/mod/assign/view.php?id=5', action: { actionable: true } },
+        { id: 2, name: 'Vencimiento de P2', eventtype: 'due', modulename: 'assign', timesort: 1797113640,
+          course: { id: 7, fullname: 'REDES' }, url: BASE + '/mod/assign/view.php?id=6', action: null },
+      ] } }],
+    });
+    const list = await upcomingEvents();
+    assert.strictEqual(list.length, 2);
+    assert.strictEqual(list[0].done, false);
+    assert.strictEqual(list[1].done, true);
+
+    global.fetch = async () => ({ url: BASE + '/lib/ajax/service.php', ok: false, status: 503 });
+    await assert.rejects(() => upcomingEvents(), /HTTP 503/);
+
+    global.fetch = async () => ({ url: 'https://fpp.sir2.rediris.es/saml', ok: true });
+    await assert.rejects(() => upcomingEvents(), /sesión caducada/);
+  } finally {
+    delete global.M;
+  }
 });
 
 test('una asignatura que falla no tumba las demás', async () => {
