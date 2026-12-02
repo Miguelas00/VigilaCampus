@@ -34,7 +34,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .alert { margin: 12px 28px 0; padding: 10px 14px; border-left: 4px solid var(--error); background: #fbeceb; color: var(--error); }
 .alert.info { border-color: var(--new); background: #fdf5e4; color: #7a5300; }
 
-.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 20px; padding: 18px 28px 24px; }
+.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; grid-template-rows: auto 1fr; gap: 20px; padding: 18px 28px 24px; }
+/* Asignaturas a la izquierda; a la derecha, Próximas entregas (si hay) y debajo Novedades */
+.grid .courses { grid-column: 1; grid-row: 1 / -1; }
+.grid .deadlines, .grid .feed { grid-column: 2; }
+.grid:has(> .deadlines[hidden]) { grid-template-rows: 1fr; }
 .panel { min-height: 0; overflow: auto; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
 
 .course-list { display: flex; flex-direction: column; }
@@ -73,8 +77,18 @@ a { color: var(--ink); }
 .history .note { margin: 4px 0 0; color: var(--ink-soft); }
 .empty { color: var(--ink-soft); }
 
+/* Próximas entregas: encima de Novedades; las ya entregadas, en gris */
+.deadlines { max-height: 240px; }
+.deadline-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.deadline-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0; border-bottom: 1px solid var(--paper); }
+.deadline-list .course-name { grid-column: 1; font-size: 13px; color: var(--ink-soft); }
+.deadline-list time { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 14px; text-align: right; }
+.deadline-list .soon time { color: var(--error); font-weight: 600; }
+.deadline-list .done { opacity: .55; }
+
 @media (max-width: 760px) {
-  .grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: 1fr; grid-template-rows: none; }
+  .grid .courses, .grid .deadlines, .grid .feed { grid-column: 1; grid-row: auto; }
   .top { flex-wrap: wrap; }
   .settings-view { grid-template-columns: 1fr; grid-template-rows: none; }
   .settings-view .general, .settings-view .telegram, .settings-view .ntfy { grid-column: 1; grid-row: auto; }

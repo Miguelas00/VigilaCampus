@@ -2,10 +2,11 @@ const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { discoverCourses, scrapeCourses } = require('./scraper');
+const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
 const { isQuiet } = require('./quiet');
+const { pickDeadlines, dateChanges, dueReminders, whenText, toGroups } = require('./deadlines');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const RELEASES = 'https://github.com/Miguelas00/VigilaCampus/releases';
@@ -30,6 +31,8 @@ let state = {
   lastCheck: null, lastError: null, needsLogin: false, running: false,
   update: null, // versión nueva publicada en GitHub ("1.2.0"), si la hay
   pending: [], // avisos al móvil guardados durante el horario de silencio: {title, message, groups}
+  deadlines: [], // entregas próximas del calendario: {id, name, course, courseId, path, at, done}
+  reminded: {}, // recordatorios ya enviados de cada entrega: {id: ['1d', '2h']}
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -58,6 +61,8 @@ function save() {
 const publicState = () => ({ ...state, snapshot: undefined, nextCheck: nextCheckAt });
 
 // ---------- Avisos ----------
+// Límite de tiempo para Telegram, ntfy y GitHub: sin él, una petición colgada podía bloquear la app
+const NET_TIMEOUT = 20000;
 function desktopNotify(title, body) {
   const n = new Notification({ title, body, icon: ICON });
   n.on('click', showWindow);
@@ -66,7 +71,7 @@ function desktopNotify(title, body) {
 
 async function sendNtfy(title, message) {
   const r = await net.fetch('https://ntfy.sh/', {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(NET_TIMEOUT),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ topic: state.config.ntfyTopic, title, message: message.slice(0, 3800), tags: ['mortar_board'] }),
   });
@@ -75,7 +80,7 @@ async function sendNtfy(title, message) {
 
 async function telegram(method, body) {
   const r = await net.fetch(`https://api.telegram.org/bot${state.config.tgToken}/${method}`, {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(NET_TIMEOUT),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body || {}),
   });
@@ -156,7 +161,7 @@ async function flushPending() {
 async function checkUpdate() {
   try {
     const r = await net.fetch('https://api.github.com/repos/Miguelas00/VigilaCampus/releases/latest',
-      { headers: { Accept: 'application/vnd.github+json' } });
+      { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(NET_TIMEOUT) });
     if (!r.ok) return;
     const latest = parseVersion((await r.json()).tag_name);
     state.update = latest && isNewer(latest, app.getVersion()) ? latest : null;
@@ -197,11 +202,12 @@ async function sessionExpired() {
   state.needsLogin = true;
 }
 
-async function check(manual = false) {
-  if (state.running) return;
-  state.running = true; state.lastError = null; save();
-  const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
-  try {
+const CHECK_TIMEOUT = 5 * 60000; // una revisión normal tarda unos 30 s
+const RETRY_MS = 5 * 60000;      // tras un fallo de red o de tiempo, se reintenta a los 5 min y no a la hora
+
+// La revisión en sí, en la ventana oculta. Si se pasa de tiempo, ctx.cancelled pasa a true
+// y lo que quede de ella ya no cambia la foto ni avisa.
+async function runCheck(win, manual, ctx) {
     await win.loadURL(MY_URL);
     // Sin sesión, el campus manda al SSO de la UCLM (RedIRIS). Si allí la sesión sigue viva, vuelve solo al campus.
     if (!(await waitForCampus(win)) && !(await trySso(win))) return await sessionExpired();
@@ -217,6 +223,7 @@ async function check(manual = false) {
     for (const [id, c] of Object.entries(state.snapshot || {})) knownForums[id] = Object.keys(c.forums);
     const res = await win.webContents.executeJavaScript(
       `(${scrapeCourses})(${JSON.stringify(state.config.courses)}, ${JSON.stringify(knownForums)})`);
+    if (ctx.cancelled) return;
     if (res.login) return await sessionExpired();
 
     const firstRun = !state.snapshot;
@@ -243,16 +250,73 @@ async function check(manual = false) {
       state.history.unshift({ at: new Date().toISOString(), groups: [], note: 'Sin novedades.' });
     }
     state.history = state.history.slice(0, 200);
+
+    // Entregas del calendario. Si no se pueden leer, se quedan las de la revisión anterior.
+    try {
+      const events = await win.webContents.executeJavaScript(`(${upcomingEvents})()`);
+      if (ctx.cancelled) return;
+      const now = Date.now();
+      const fresh = pickDeadlines(events, state.config.courses, CAMPUS);
+      const changed = dateChanges(state.deadlines, fresh, now);
+      // Se olvidan los recordatorios de lo que ya no está y de lo que cambió de fecha (vuelven a empezar)
+      state.reminded = Object.fromEntries(Object.entries(state.reminded)
+        .filter(([id]) => fresh.some(d => d.id === id) && !changed.some(d => d.id === id)));
+      state.deadlines = fresh;
+      if (changed.length) {
+        const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, now)}` })));
+        await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega', formatMessage(groups), groups);
+      }
+    } catch (e) {
+      state.lastError = (state.lastError ? state.lastError + ' ' : '') + 'No se pudieron leer las entregas del calendario: ' + e.message;
+    }
+}
+
+// Recordatorios de entregas: 1 día y 2 horas antes (adelantados si caen en el silencio). Se mira cada minuto.
+// Se marcan como enviados antes de enviar: si falla el envío, no se repite cada minuto.
+async function remindDeadlines() {
+  const now = Date.now();
+  const due = dueReminders(state.deadlines, state.reminded, now, state.config.quietFrom, state.config.quietTo);
+  if (!due.length) return;
+  for (const r of due) state.reminded[r.deadline.id] = [...(state.reminded[r.deadline.id] || []), ...r.kinds];
+  save();
+  const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: vence ${whenText(r.deadline.at, now)}` })));
+  await notifyAll(due.length > 1 ? `Recordatorio: ${due.length} entregas` : 'Recordatorio de entrega', formatMessage(groups), groups);
+  save();
+}
+
+// Una revisión con límite de tiempo: si una petición se queda colgada (Wi-Fi que va y viene al arrancar
+// o al despertar el PC), se cancela y la app queda libre. Antes se quedaba "revisando" para siempre
+// y se saltaba todas las revisiones siguientes.
+async function check(manual = false) {
+  if (state.running) return;
+  state.running = true; state.lastError = null; save();
+  const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
+  const ctx = { cancelled: false };
+  let watchdog, retrySoon = false;
+  try {
+    const work = runCheck(win, manual, ctx);
+    work.catch(() => {}); // si se pasó de tiempo, su error posterior ya no importa
+    await Promise.race([work, new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('TIMEOUT')), CHECK_TIMEOUT); })]);
   } catch (e) {
-    state.lastError = /ERR_(INTERNET|NAME|TUNNEL|CONNECTION|NETWORK|PROXY|TIMED)/.test(e.message)
-      ? 'No se pudo conectar con el campus. Comprueba la conexión a Internet; se volverá a intentar en la próxima revisión.'
-      : 'La revisión falló: ' + e.message;
+    retrySoon = true;
+    if (e.message === 'TIMEOUT') {
+      ctx.cancelled = true;
+      state.lastError = 'La revisión tardó demasiado y se canceló (¿conexión lenta?). Se volverá a intentar en 5 minutos.';
+    } else if (/ERR_(INTERNET|NAME|TUNNEL|CONNECTION|NETWORK|PROXY|TIMED)|timed? ?out|aborted/i.test(e.message)) {
+      state.lastError = 'No se pudo conectar con el campus. Comprueba la conexión a Internet; se volverá a intentar en 5 minutos.';
+    } else {
+      retrySoon = false;
+      state.lastError = 'La revisión falló: ' + e.message;
+    }
   } finally {
+    clearTimeout(watchdog);
     win.destroy();
     state.running = false;
     state.lastCheck = new Date().toISOString();
+    scheduleNext(retrySoon ? RETRY_MS : undefined);
     save();
   }
+  remindDeadlines();
 }
 
 // Por defecto: las asignaturas del curso académico más reciente que aparezca en "Mis cursos".
@@ -263,12 +327,15 @@ function defaultCourses(list) {
 }
 
 // ---------- Programación ----------
-let timer = null, nextCheckAt = null;
-function schedule() {
-  clearTimeout(timer);
-  const ms = state.config.intervalMin * 60000;
+// Cada minuto se mira si ya toca revisar. Antes había una sola cuenta atrás de una hora, que una suspensión
+// del PC (también el "modo de espera moderno") o una revisión colgada podían dejar sin cumplirse durante horas.
+let nextCheckAt = null;
+function scheduleNext(ms = state.config.intervalMin * 60000) {
   nextCheckAt = new Date(Date.now() + ms).toISOString();
-  timer = setTimeout(async () => { await check(); schedule(); save(); }, ms);
+}
+function tick() {
+  if (!state.running && nextCheckAt && Date.now() >= Date.parse(nextCheckAt)) check();
+  remindDeadlines();
 }
 
 // ---------- Inicio con el sistema ----------
@@ -363,11 +430,12 @@ ipcMain.handle('save-config', (_e, cfg) => {
     c.courses = cfg.courses.map(String).filter(id => /^\d+$/.test(id));
     // Se olvida la foto de las desmarcadas: si se vuelven a marcar, empiezan con una foto nueva y no salen avisos viejos
     if (state.snapshot) for (const id of Object.keys(state.snapshot)) if (!c.courses.includes(id)) delete state.snapshot[id];
+    state.deadlines = state.deadlines.filter(d => c.courses.includes(d.courseId));
   }
   // El temporizador y el inicio con el sistema solo se tocan si cambia su ajuste
   if ([15, 30, 60, 120, 180, 360].includes(cfg.intervalMin) && cfg.intervalMin !== c.intervalMin) {
     c.intervalMin = cfg.intervalMin;
-    schedule();
+    scheduleNext();
   }
   if (typeof cfg.ntfyTopic === 'string') c.ntfyTopic = cfg.ntfyTopic.trim().replace(/[^\w-]/g, '').slice(0, 64);
   if (typeof cfg.tgToken === 'string') {
@@ -415,16 +483,15 @@ app.whenReady().then(() => {
   buildTray();
   applyOpenAtLogin();
   if (!startHidden) showWindow();
-  schedule();
-  check();
+  check(); // al terminar, programa la siguiente
+  setInterval(tick, 60000);
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
   flushPending();
   setInterval(flushPending, 5 * 60000); // lo guardado durante el silencio sale como mucho 5 min después de acabar
-  powerMonitor.on('resume', async () => {
-    if (!state.lastCheck || Date.now() - new Date(state.lastCheck) > state.config.intervalMin * 60000) {
-      await waitFor(15000); // al despertar, el Wi-Fi tarda unos segundos en reconectar
-      check(); schedule();
-    }
+  // Al despertar, si ya tocaba revisar, se revisa a los 15 s (el Wi-Fi tarda en reconectar).
+  // Si el PC no avisa al despertar (modo de espera moderno), el aviso de cada minuto lo recoge igual.
+  powerMonitor.on('resume', () => {
+    if (!state.running && (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt))) { scheduleNext(15000); save(); }
   });
 });

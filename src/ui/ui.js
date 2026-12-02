@@ -27,6 +27,7 @@ function render(s) {
   $('updateText').textContent = s.update ? `Hay una versión nueva de Vigía del Campus (${s.update}). Instálala encima: conservas tus ajustes.` : '';
 
   renderCourses(s);
+  renderDeadlines(s.deadlines || []);
   renderHistory(s.history);
 
   const c = s.config;
@@ -93,6 +94,22 @@ function campusLink(text, path, title) {
   a.title = title;
   a.addEventListener('click', e => { e.preventDefault(); window.vigia.openCampus(path); });
   return a;
+}
+
+// Entregas que aún no han vencido: primero las pendientes y después las entregadas, cada grupo por fecha.
+// En rojo las pendientes de menos de 24 horas.
+function renderDeadlines(deadlines) {
+  const list = $('deadlines');
+  const now = Date.now();
+  const next = deadlines.filter(d => d.at > now).sort((a, b) => a.done - b.done || a.at - b.at);
+  $('deadlinesPanel').hidden = !next.length;
+  list.replaceChildren();
+  for (const d of next) {
+    const li = el('li', d.done ? 'done' : (d.at - now < 864e5 ? 'soon' : null));
+    const name = d.path ? campusLink(d.name, d.path, 'Abrir la tarea en el navegador') : el('span', null, d.name);
+    li.append(name, el('span', 'course-name', d.done ? `${d.course} · Entregada` : d.course), el('time', null, when(new Date(d.at).toISOString())));
+    list.append(li);
+  }
 }
 
 function renderHistory(history) {
