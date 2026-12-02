@@ -9,6 +9,7 @@ const { isQuiet } = require('./quiet');
 const { addAwake, isStale, addLog } = require('./health');
 const { courseView } = require('./curso');
 const { guideCode, fetchGuide, partsKey } = require('./guias');
+const { schoolUrl, validSchool, schoolCourse } = require('./escuela');
 const {
   pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups, undatedDeadlines,
   isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
@@ -45,6 +46,7 @@ let state = {
   checkLog: [], // últimas revisiones: {at, secs, status, manual?, detail?, next?}
   seenAt: null, // hora de "Marcar como leído" en Novedades
   guides: {}, // guía docente de cada asignatura vigilada: {id: {code, year, name, parts, criteria, fetchedAt}}
+  school: null, // horario y exámenes del grado (src/escuela.js): {year, data, fetchedAt}
 };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
@@ -86,7 +88,7 @@ function loadCourseInfo() {
 const publicState = () => {
   const inCalendar = new Set(state.deadlines.map(d => d.path));
   const undated = undatedDeadlines(state.snapshot, Date.now()).filter(d => !inCalendar.has(d.path));
-  return { ...state, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides) };
+  return { ...state, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()) };
 };
 
 // ---------- Avisos ----------
@@ -256,6 +258,42 @@ async function updateGuides() {
   }
 }
 
+// ---------- Horario y exámenes de la Escuela ----------
+// datos/gitt-cuenca-<curso>.json del repositorio (src/escuela.js), del curso más reciente de las vigiladas.
+// Una vez al día, como las guías: si la Escuela cambia un examen, basta con actualizar ese archivo.
+function watchedCodes() {
+  const watched = state.config.courses || [];
+  const out = {};
+  for (const c of state.knownCourses) {
+    const code = watched.includes(c.id) && c.year && guideCode(c.name);
+    if (code) (out[c.year] = out[c.year] || {})[c.id] = code;
+  }
+  return out;
+}
+function schoolView() {
+  const s = state.school;
+  return s && s.data ? schoolCourse(s.data, watchedCodes()[s.year], Date.now()) : null;
+}
+let fetchingSchool = false;
+async function updateSchool() {
+  const year = Object.keys(watchedCodes()).sort().pop();
+  if (fetchingSchool || !year || !/^\d{4}-\d{2}$/.test(year)) return;
+  fetchingSchool = true;
+  try {
+    const r = await net.fetch(schoolUrl(year), { signal: AbortSignal.timeout(NET_TIMEOUT) });
+    if (r.status === 404) state.school = null; // no hay datos de ese curso
+    else if (r.ok) {
+      const data = validSchool(await r.json());
+      if (data) state.school = { year, data, fetchedAt: new Date().toISOString() };
+    }
+    save();
+  } catch { /* sin conexión: se queda lo que había */ } finally {
+    fetchingSchool = false;
+  }
+}
+const updateCourseData = () => { updateGuides(); updateSchool(); };
+let firstCourseData = false;
+
 // ---------- Revisión del campus ----------
 const waitFor = ms => new Promise(r => setTimeout(r, ms));
 // Dominio exacto: "https://campusvirtual.uclm.es.otro-sitio.com" no cuenta como campus
@@ -311,7 +349,8 @@ async function runCheck(win, manual, ctx) {
     state.knownCourses = known;
     if (!state.config.courses && state.knownCourses.length) state.config.courses = defaultCourses(state.knownCourses);
     if (!state.config.courses) throw new Error('no se encontraron asignaturas en "Mis cursos"');
-    if (!Object.keys(state.guides).length) updateGuides(); // primera vez: no esperar al día siguiente
+    // Primera vez (aún no se conocían las asignaturas): no esperar al día siguiente
+    if (!firstCourseData && (!Object.keys(state.guides).length || !state.school)) { firstCourseData = true; updateCourseData(); }
 
     // Hilos que ya se conocían: de los demás (los nuevos) se lee el principio del mensaje para el aviso
     // Y las tareas sin fecha ya entregadas, para no volver a abrir su página
@@ -692,7 +731,7 @@ ipcMain.handle('save-config', (_e, cfg) => {
     // Se olvida la foto de las desmarcadas: si se vuelven a marcar, empiezan con una foto nueva y no salen avisos viejos
     if (state.snapshot) for (const id of Object.keys(state.snapshot)) if (!c.courses.includes(id)) delete state.snapshot[id];
     state.deadlines = state.deadlines.filter(d => c.courses.includes(d.courseId));
-    if (JSON.stringify(c.courses) !== before) setTimeout(updateGuides, 0); // guía de las recién marcadas, fuera las desmarcadas
+    if (JSON.stringify(c.courses) !== before) setTimeout(updateCourseData, 0); // guía y horario de las recién marcadas
   }
   // El temporizador y el inicio con el sistema solo se tocan si cambia su ajuste
   if ([15, 30, 60, 120, 180, 360].includes(cfg.intervalMin) && cfg.intervalMin !== c.intervalMin) {
@@ -754,8 +793,8 @@ app.whenReady().then(() => {
   setInterval(tick, 60000);
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
-  updateGuides();
-  setInterval(updateGuides, 24 * 3600000);
+  updateCourseData();
+  setInterval(updateCourseData, 24 * 3600000);
   flushPending();
   setInterval(flushPending, 5 * 60000); // lo guardado durante el silencio sale como mucho 5 min después de acabar
   // Al despertar, si ya tocaba revisar, se revisa a los 15 s (el Wi-Fi tarda en reconectar).

@@ -8,7 +8,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/diff.test.js test/scraper.test.js test/update.test.js test/quiet.test.js test/deadlines.test.js test/health.test.js test/curso.test.js test/guias.test.js",
+    "test": "node --test test/diff.test.js test/scraper.test.js test/update.test.js test/quiet.test.js test/deadlines.test.js test/health.test.js test/curso.test.js test/guias.test.js test/escuela.test.js",
     "dist:linux": "electron-builder --linux AppImage deb"
   },
   "build": {

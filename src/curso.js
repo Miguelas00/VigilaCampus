@@ -1,5 +1,5 @@
 // "Mi curso": prepara para la ventana lo que hay en curso.json (horario, fechas y evaluación).
-// curso.json: { title, updated, sources, courses: {id: {short, name}}, schedule: [{day 1-5, from, to, course, kind, room?}],
+// curso.json (opcional, lo que cada uno quiera añadir): { title, updated, sources, courses: {id: {short, name}}, schedule: [{day 1-5, from, to, course, kind, room?}],
 //   scheduleNote?, events: [{date "AAAA-MM-DD", time? "HH:MM", course?, kind, text, note?, warn?}], eventsNote?,
 //   evaluation: {id: {parts: [{name, weight, min?, note?}], notes: [texto]}} }
 // Con guía docente, de evaluation solo se usan las notas: las partes salen de la guía.
@@ -44,18 +44,32 @@ function evaluationView(manual, guides) {
   return out;
 }
 
-// guides: state.guides. Sin curso.json, "Mi curso" sale solo con la evaluación (hasCalendar = false).
-function courseView(data, now, guides = {}) {
+// Fechas de la Escuela y las de curso.json juntas. Si curso.json tiene una del mismo día, tipo y asignatura (o de
+// todo el grado), por ejemplo el examen con lo que ha dicho el profesor, se queda la de curso.json.
+function mergeEvents(school, own) {
+  const key = e => `${e.course || ''}|${e.date}|${e.kind}`;
+  const mine = new Set((own || []).filter(e => e && e.date).map(key));
+  return (school || []).filter(e => !mine.has(key(e))).concat(own || []);
+}
+
+// guides: state.guides; school: lo de la Escuela para las vigiladas (src/escuela.js, schoolCourse).
+// curso.json manda sobre lo de la Escuela: sus nombres cortos, su horario (si tiene) y sus fechas.
+// Sin horario ni fechas, "Mi curso" sale solo con la evaluación (hasCalendar = false).
+function courseView(data, now, guides = {}, school = null) {
   if (!data || typeof data !== 'object') data = null;
-  if (!data && !Object.keys(guides || {}).length) return null;
-  const d = data || {};
+  if (!data && !school && !Object.keys(guides || {}).length) return null;
+  const d = data || {}, sc = school || {};
   const courses = {};
   for (const [id, g] of Object.entries(guides || {})) courses[id] = { name: g.name };
-  Object.assign(courses, d.courses);
+  Object.assign(courses, sc.courses);
+  for (const [id, c] of Object.entries(d.courses || {})) courses[id] = { ...courses[id], ...c };
+  const ownSchedule = Array.isArray(d.schedule) && d.schedule.length;
   return {
-    hasCalendar: !!data, title: d.title || 'Mi curso', updated: d.updated, sources: d.sources,
-    courses, scheduleNote: d.scheduleNote, eventsNote: d.eventsNote,
-    week: weekSchedule(d.schedule), dates: nextDates(d.events, now), evaluation: evaluationView(d.evaluation || {}, guides || {}),
+    hasCalendar: !!(data || school), title: d.title || 'Mi curso', updated: d.updated || sc.updated,
+    sources: [d.sources, school && sc.sources && `Horario y exámenes: ${sc.sources}`].filter(Boolean).join(' '),
+    courses, scheduleNote: d.scheduleNote || sc.scheduleNote, eventsNote: d.eventsNote,
+    week: weekSchedule(ownSchedule ? d.schedule : sc.schedule), dates: nextDates(mergeEvents(sc.events, d.events), now),
+    evaluation: evaluationView(d.evaluation || {}, guides || {}),
   };
 }
 
