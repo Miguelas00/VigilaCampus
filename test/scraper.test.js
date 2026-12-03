@@ -116,7 +116,7 @@ test('lee también los temas plegados, que solo tienen su material en section.ph
   assert.ok(!pedidas.includes('/mod/assign/view.php?id=74') && !pedidas.includes('/mod/assign/view.php?id=73'));
 });
 
-test('conserva dueText si falla la tarea, valida ids numéricos y acota a 50 secciones', async () => {
+test('conserva dueText si falla la tarea, valida ids numéricos y acota a 200 secciones', async () => {
   pages['/course/view.php?id=6'] = `<title>Curso: TC | Campus Virtual</title><ul>
     <li class="section" data-id="800"><h3 class="sectionname">General</h3><ul>
       ${act(81, 'assign', 'Práctica 4')}
@@ -130,8 +130,8 @@ test('conserva dueText si falla la tarea, valida ids numéricos y acota a 50 sec
   assert.strictEqual(c.items['81'].dueText, prevDue); // 404 en /mod/assign/view.php?id=81: conserva fecha previa
   assert.strictEqual(c.items.bad, undefined); // id no numérico ignorado
 
-  // Tope de 50 páginas en el recorrido de subsecciones
-  const secs = Array.from({ length: 60 }, (_, i) => `<li class="section section-summary" data-id="${900 + i}"><h3 class="sectionname">T${i}</h3></li>`).join('');
+  // Tope de 200 páginas en el recorrido de subsecciones
+  const secs = Array.from({ length: 210 }, (_, i) => `<li class="section section-summary" data-id="${900 + i}"><h3 class="sectionname">T${i}</h3></li>`).join('');
   pages['/course/view.php?id=7'] = `<title>Curso: Largo | Campus Virtual</title><ul>${secs}</ul>`;
   pages['/grade/report/user/index.php?id=7'] = '<table class="user-grade"><tbody></tbody></table>';
   let visitedSections = 0;
@@ -147,7 +147,7 @@ test('conserva dueText si falla la tarea, valida ids numéricos y acota a 50 sec
   };
   const r = await scrapeCourses(['7']);
   assert.deepStrictEqual(r.errors, {});
-  assert.strictEqual(visitedSections, 50);
+  assert.strictEqual(visitedSections, 200);
 });
 
 test('si el campus pide iniciar sesión (o redirige a RedIRIS) lo indica', async () => {

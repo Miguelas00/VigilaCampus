@@ -94,7 +94,7 @@ async function scrapeCourses(courseIds, knownForums = {}, knownDone = [], knownD
       queue.push({ url: new URL(`/course/section.php?id=${s.dataset.id}`, location.origin).href,
         name: textOf(s.querySelector('.sectionname, h3'), HIDDEN) });
     }
-    while (queue.length && visited.size < 50) { // subsecciones (pueden estar anidadas, con tope de seguridad)
+    while (queue.length && visited.size < 200) { // subsecciones y temas plegados (pueden estar anidadas; tope de seguridad muy por encima de lo real)
       const s = queue.shift();
       if (visited.has(s.url)) continue;
       visited.add(s.url);

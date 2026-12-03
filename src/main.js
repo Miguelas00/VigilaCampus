@@ -21,11 +21,33 @@ const MY_URL = CAMPUS + '/my/';
 const PARTITION = 'persist:campus';
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 const startHidden = process.argv.includes('--hidden');
+// Solo el inicio con el sistema lleva --al-encender (applyOpenAtLogin); --hidden a secas es abrirla oculta a mano
+const atBoot = process.argv.includes('--al-encender');
+
+// Sin aceleración gráfica: la app casi siempre está oculta y su ventana es muy sencilla. Medido el 3 dic 2026 en la
+// bandeja: 152 MB sin esto y 73 MB con esto (el proceso de la GPU baja de 94 a 16 MB); la revisión tarda lo mismo.
+app.disableHardwareAcceleration();
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
   return; // ya hay otra abierta: esta no debe revisar ni escribir el estado
 }
+
+// ---------- Registro de errores ----------
+// registro.log junto al estado: arranques, revisiones que fallan y errores inesperados. Sirve para saber qué pasó
+// cuando la app no revisa (el 3 dic 2026 arrancó con el PC y no llegó a revisar, sin dejar rastro).
+const LOG_FILE = path.join(app.getPath('userData'), 'registro.log');
+function logEvent(msg) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 200000) fs.renameSync(LOG_FILE, LOG_FILE + '.old');
+    // Un error de red podría llevar la dirección de Telegram, con el código del bot dentro: se tapa
+    const text = String(msg).replace(/bot\d+:[\w-]+/g, 'bot[oculto]');
+    fs.appendFileSync(LOG_FILE, `${new Date().toLocaleString('es-ES')}  ${text}\r\n`, { mode: 0o600 });
+  } catch { /* sin registro la app funciona igual */ }
+}
+process.on('uncaughtException', e => logEvent('Error inesperado: ' + (e && e.stack || e)));
+process.on('unhandledRejection', e => logEvent('Error inesperado (promesa): ' + (e && e.stack || e)));
 
 // ---------- Estado guardado en disco ----------
 const STATE_FILE = path.join(app.getPath('userData'), 'estado.json');
@@ -65,11 +87,15 @@ function toDisk() {
   return { ...state, config };
 }
 
+// Si no se puede escribir (por ejemplo, el antivirus tiene el archivo abierto justo al arrancar), se apunta y se
+// sigue: antes el error cortaba check() con running en true y la app ya no volvía a revisar.
 function save() {
-  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-  // Primero a un archivo temporal y luego se renombra: si el equipo se apaga a mitad, estado.json sigue entero
-  fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(toDisk(), null, 1), { mode: 0o600 });
-  fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
+  try {
+    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+    // Primero a un archivo temporal y luego se renombra: si el equipo se apaga a mitad, estado.json sigue entero
+    fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(toDisk(), null, 1), { mode: 0o600 });
+    fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
+  } catch (e) { logEvent('No se pudo guardar el estado: ' + e.message); }
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state', publicState());
 }
 // "Mi curso": horario, fechas y evaluación de cada asignatura, en curso.json junto al estado. No lo escribe la app:
@@ -401,6 +427,7 @@ async function runCheck(win, manual, ctx) {
     } else if (groups.length) {
       state.history.unshift({ at: new Date().toISOString(), groups });
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
+      ctx.news = true;
       await notifyAll(`Campus: ${total} novedad${total > 1 ? 'es' : ''}`, formatMessage(groups), groups, { kind: 'news' });
     } else if (manual) {
       state.history.unshift({ at: new Date().toISOString(), groups: [], note: 'Sin novedades.' });
@@ -557,14 +584,32 @@ async function runDeadlineTasks(offline = false) {
 // Una revisión con límite de tiempo: si una petición se queda colgada (Wi-Fi que va y viene al arrancar
 // o al despertar el PC), se cancela y la app queda libre. Antes se quedaba "revisando" para siempre
 // y se saltaba todas las revisiones siguientes.
+// Revisión al encender: la primera que sale bien avisa en el escritorio aunque no haya novedades
+// (con novedades ya llega su aviso), para saber que ha revisado. Solo al arrancar con el sistema (--al-encender).
+let startupNotice = atBoot, runningSince = 0;
+let activeCheck = null; // {ctx, win} de la revisión en marcha, para poder cancelarla si se atasca (tick)
+const prevCheckAt = state.lastCheck;
+function sinceText(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), today = new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const time = d.toLocaleTimeString('es-ES', { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === today.toDateString()) return ` desde hoy a las ${time}`;
+  const y = new Date(today); y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return ` desde ayer a las ${time}`;
+  return ` desde el ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })} a las ${time}`;
+}
+
 async function check(manual = false) {
   if (state.running) return;
-  state.running = true; state.lastError = null; save();
+  state.running = true; state.lastError = null; runningSince = Date.now(); save();
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   const ctx = { cancelled: false, readAny: false };
+  const me = { ctx, win };
+  activeCheck = me;
   const started = Date.now();
-  let watchdog, retrySoon = false, status = 'ok';
+  let watchdog, retrySoon = false, status = 'ok', released = false;
   try {
     const work = runCheck(win, manual, ctx);
     work.catch(() => {}); // si se pasó de tiempo, su error posterior ya no importa
@@ -585,14 +630,25 @@ async function check(manual = false) {
     }
   } finally {
     clearTimeout(watchdog);
-    win.destroy();
-    state.running = false;
-    state.lastCheck = new Date().toISOString();
-    scheduleNext(retrySoon ? RETRY_MS : undefined);
-    if (status === 'ok') status = state.needsLogin ? 'login' : (state.lastError ? 'partial' : 'ok');
-    logCheck(status, started, manual);
-    if (status === 'ok' || (status === 'partial' && ctx.readAny)) healthy();
-    save();
+    if (!win.isDestroyed()) win.destroy();
+    // Si tick() ya la dio por atascada y liberó la app, no se toca nada: puede haber otra revisión en marcha
+    released = activeCheck !== me;
+    if (!released) {
+      activeCheck = null;
+      state.running = false;
+      state.lastCheck = new Date().toISOString();
+      scheduleNext(retrySoon ? RETRY_MS : undefined);
+      if (status === 'ok') status = state.needsLogin ? 'login' : (state.lastError ? 'partial' : 'ok');
+      logCheck(status, started, manual);
+      if (status === 'ok' || (status === 'partial' && ctx.readAny)) healthy();
+      if (status !== 'ok') logEvent(`Revisión ${status}: ${state.lastError || ''}`);
+      save();
+    }
+  }
+  if (released) return;
+  if (startupNotice && ['ok', 'partial'].includes(status) && ctx.readAny) {
+    startupNotice = false;
+    if (!ctx.news) desktopNotify('Vigía del Campus', `Revisado al encender: no hay nada nuevo en el campus${sinceText(prevCheckAt)}.`);
   }
   runDeadlineTasks(retrySoon);
 }
@@ -647,8 +703,22 @@ function scheduleNext(ms = state.config.intervalMin * 60000) {
 }
 function tick() {
   watchHealth();
+  // Por si una revisión se quedara marcada como en marcha sin estarlo (no debería: check() tiene límite de 5 min)
+  // Se cancela del todo (ctx.cancelled y su ventana oculta) para que no se solape con la siguiente
+  if (state.running && Date.now() - runningSince > CHECK_TIMEOUT + 2 * 60000) {
+    logEvent('Revisión atascada: se cancela y se libera');
+    if (activeCheck) {
+      activeCheck.ctx.cancelled = true;
+      if (!activeCheck.win.isDestroyed()) activeCheck.win.destroy();
+      activeCheck = null;
+    }
+    state.running = false;
+    scheduleNext(RETRY_MS); // y se vuelve a intentar a los 5 min, como tras un fallo de red
+    save();
+  }
   if (state.running || Date.now() < resumeUntil) return; // espera a que acabe check() o reconecte el Wi-Fi tras despertar
-  if (nextCheckAt && Date.now() >= Date.parse(nextCheckAt)) { check(); return; }
+  // Sin hora programada (la primera revisión no llegó a empezar), toca ya
+  if (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt)) { check(); return; }
   runDeadlineTasks();
 }
 
@@ -663,9 +733,9 @@ function applyOpenAtLogin() {
     if (/[\r\n]/.test(exe)) return;
     const safeExe = exe.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Vigía del Campus\nExec="${safeExe}" --hidden\nX-GNOME-Autostart-enabled=true\n`);
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Vigía del Campus\nExec="${safeExe}" --hidden --al-encender\nX-GNOME-Autostart-enabled=true\n`);
   } else {
-    app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+    app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden', '--al-encender'] });
   }
 }
 
@@ -791,6 +861,8 @@ app.on('second-instance', showWindow);
 app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
 
 app.whenReady().then(() => {
+  logEvent(`Arranque ${app.getVersion()}${atBoot ? ' (al encender el ordenador)' : startHidden ? ' (oculta)' : ''}`);
+  setInterval(tick, 60000); // lo primero: si algo de lo siguiente fallara, la revisión de cada minuto sigue
   if (state.update && !isNewer(state.update, app.getVersion())) state.update = null;
   // safeStorage solo funciona con la app lista. Si no se puede descifrar (otro usuario u otro PC), hay que volver a pegarlo.
   if (state.config.tgTokenEnc) {
@@ -815,11 +887,10 @@ app.whenReady().then(() => {
       } catch { /* sin el acceso directo la app funciona igual; solo podrían no verse las notificaciones */ }
     }
   }
-  buildTray();
-  applyOpenAtLogin();
+  try { buildTray(); } catch (e) { logEvent('No se pudo crear el icono de la bandeja: ' + e.message); }
+  try { applyOpenAtLogin(); } catch (e) { logEvent('No se pudo configurar el inicio con el sistema: ' + e.message); }
   if (!startHidden) showWindow();
   check(); // al terminar, programa la siguiente
-  setInterval(tick, 60000);
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
   updateCourseData();

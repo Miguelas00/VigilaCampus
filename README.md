@@ -56,18 +56,11 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
-- **1.8.1**: arreglado "Marcar como leído" (antes dejaba de mostrar las novedades siguientes), el aviso de salud con intervalos de 3 h o 6 h, la actualización de guías y horarios al cambiar asignaturas y la conservación de fechas de tareas sin fecha tras un fallo puntual. Mejoras de seguridad (el código del bot ya no viaja en claro a la ventana, validaciones en datos remotos e instalador) y de accesibilidad.
-- **1.8.0**: "Mi curso" trae solo, sin preparar nada a mano, el horario del semestre actual, los exámenes y los festivos de tus asignaturas, sacados de la planificación de la Escuela (todo el Grado en Ingeniería de Tecnologías de Telecomunicación de Cuenca).
-- **1.7.0**: lee el material de los temas plegados (antes faltaba casi todo en algunas asignaturas), entregas sin fecha en el campus (con la del título o la descripción, y sus recordatorios), pantalla "Mi curso" con la evaluación de las guías docentes, "Marcar como leído", aviso "Ya disponible", registro de revisiones y aviso si lleva 3 horas sin poder revisar. "Iniciar sesión" solo sale cuando hace falta.
-- **1.6.0**: resumen semanal de entregas, plazos de los recordatorios a tu elección, comprobación de lo entregado antes del último aviso, y la notificación del escritorio abre la novedad. Arreglos en los avisos guardados durante el silencio.
-- **1.5.0**: recordatorio de entregas 1 día y 2 horas antes, y lista de "Próximas entregas". Arreglado que a veces dejara de revisar cada hora si la conexión se quedaba colgada.
-- **1.4.0**: los cursos de "Asignaturas vigiladas" se pueden plegar, y los ajustes tienen su propia pantalla (la tuerca de arriba).
-- **1.3.0**: los avisos de los foros traen el principio del mensaje, y hay horario de silencio en el móvil.
-- **1.2.1**: el programa lleva su propio icono y nombre (antes salía como "Electron" en el Administrador de tareas). El instalador ya sustituye bien el programa aunque la app esté abierta.
-- **1.2.0**: enlace directo a cada novedad (material, aviso del foro o notas) en Telegram, ntfy y la ventana.
-- **1.1.0**: avisa en la ventana cuando hay una versión nueva, y los avisos al móvil llevan el enlace de la asignatura.
-- **1.0.1**: también funciona con el campus en inglés.
-- **1.0.0**: primera versión.
+- **1.8.2**: revisa bien al encender el ordenador y te avisa en el escritorio aunque no haya nada nuevo. Gasta la mitad de memoria.
+- **1.8.1**: arreglos de "Marcar como leído", mejoras de seguridad y de accesibilidad.
+- **1.8.0**: horario, exámenes y festivos de la Escuela en "Mi curso", sin preparar nada a mano.
+
+El instalador de la última versión y sus novedades están en [Releases](https://github.com/Miguelas00/VigilaCampus/releases).
 
 ## Para desarrolladores
 
