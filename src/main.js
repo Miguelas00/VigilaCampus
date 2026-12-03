@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, shell, session, safeStorage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, nativeTheme, shell, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -213,6 +213,7 @@ async function flushPending() {
   flushing = true;
   const batch = state.pending.slice();
   const done = new Set();
+  const errBefore = state.lastError;
   const lost = errors => errors.length > 0 && errors.length === pushChannels();
   try {
     const isNews = i => i.kind === 'news' || (!i.kind && i.groups); // entradas antiguas no llevaban kind
@@ -234,7 +235,7 @@ async function flushPending() {
   } finally {
     if (done.size) state.pending = state.pending.filter(i => !done.has(i));
     flushing = false;
-    save();
+    if (done.size || state.lastError !== errBefore) save();
   }
 }
 
@@ -246,8 +247,8 @@ async function checkUpdate() {
       { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(NET_TIMEOUT) });
     if (!r.ok) return;
     const latest = parseVersion((await r.json()).tag_name);
-    state.update = latest && isNewer(latest, app.getVersion()) ? latest : null;
-    save();
+    const next = latest && isNewer(latest, app.getVersion()) ? latest : null;
+    if (next !== state.update) { state.update = next; save(); }
   } catch { /* sin conexión: se vuelve a mirar al día siguiente o al reiniciar */ }
 }
 
@@ -313,12 +314,11 @@ async function updateSchool() {
   fetchingSchool = true;
   try {
     const r = await net.fetch(schoolUrl(year), { signal: AbortSignal.timeout(NET_TIMEOUT) });
-    if (r.status === 404) state.school = null; // no hay datos de ese curso
+    if (r.status === 404 && state.school !== null) { state.school = null; save(); } // no hay datos de ese curso
     else if (r.ok) {
       const data = validSchool(await r.json());
-      if (data) state.school = { year, data, fetchedAt: new Date().toISOString() };
+      if (data) { state.school = { year, data, fetchedAt: new Date().toISOString() }; save(); }
     }
-    save();
   } catch { /* sin conexión: se queda lo que había */ } finally {
     fetchingSchool = false;
     if (queuedSchool) { queuedSchool = false; setTimeout(updateSchool, 0); }
@@ -587,7 +587,14 @@ async function runDeadlineTasks(offline = false) {
 // Revisión al encender: la primera que sale bien avisa en el escritorio aunque no haya novedades
 // (con novedades ya llega su aviso), para saber que ha revisado. Solo al arrancar con el sistema (--al-encender).
 let startupNotice = atBoot, runningSince = 0;
-let activeCheck = null; // {ctx, win} de la revisión en marcha, para poder cancelarla si se atasca (tick)
+let activeCheck = null; // {ctx, win} de la revisión en marcha, para poder cancelarla si se atasca (tick) o en relogin
+function cancelActiveCheck() {
+  if (!activeCheck) return;
+  activeCheck.ctx.cancelled = true;
+  if (!activeCheck.win.isDestroyed()) activeCheck.win.destroy();
+  activeCheck = null;
+  state.running = false;
+}
 const prevCheckAt = state.lastCheck;
 function sinceText(iso) {
   if (!iso) return '';
@@ -615,6 +622,7 @@ async function check(manual = false) {
     work.catch(() => {}); // si se pasó de tiempo, su error posterior ya no importa
     await Promise.race([work, new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('TIMEOUT')), CHECK_TIMEOUT); })]);
   } catch (e) {
+    if (activeCheck !== me) return; // ya cancelada desde tick() o relogin: no contaminar lastError
     retrySoon = true;
     if (e.message === 'TIMEOUT') {
       ctx.cancelled = true;
@@ -707,11 +715,7 @@ function tick() {
   // Se cancela del todo (ctx.cancelled y su ventana oculta) para que no se solape con la siguiente
   if (state.running && Date.now() - runningSince > CHECK_TIMEOUT + 2 * 60000) {
     logEvent('Revisión atascada: se cancela y se libera');
-    if (activeCheck) {
-      activeCheck.ctx.cancelled = true;
-      if (!activeCheck.win.isDestroyed()) activeCheck.win.destroy();
-      activeCheck = null;
-    }
+    cancelActiveCheck();
     state.running = false;
     scheduleNext(RETRY_MS); // y se vuelve a intentar a los 5 min, como tras un fallo de red
     save();
@@ -740,20 +744,26 @@ function applyOpenAtLogin() {
 }
 
 // ---------- Ventanas ----------
-let mainWin = null, loginWin = null, tray = null;
+let mainWin = null, loginWin = null, tray = null, lastThemeDark = null;
 
 function showWindow() {
   if (!mainWin || mainWin.isDestroyed()) {
+    const dark = nativeTheme.shouldUseDarkColors;
+    lastThemeDark = dark;
+    const titleBar = process.platform === 'win32'
+      ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: dark ? '#f5f5f7' : '#1d1d1f', height: 40 } }
+      : (process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {});
     mainWin = new BrowserWindow({
       width: 1000, height: 680, minWidth: 720, minHeight: 480, icon: ICON, title: 'Vigía del Campus',
-      autoHideMenuBar: true,
+      backgroundColor: dark ? '#0a0a0c' : '#f2f2f7',
+      autoHideMenuBar: true, ...titleBar,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
     });
     mainWin.loadFile(path.join(__dirname, 'ui', 'index.html'));
     mainWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWin.webContents.on('will-navigate', e => e.preventDefault());
     // Al cerrarla se destruye de verdad para liberar memoria; la app sigue en la bandeja y se vuelve a crear al abrirla
-    mainWin.on('closed', () => { mainWin = null; });
+    mainWin.on('closed', () => { mainWin = null; lastThemeDark = null; });
   }
   mainWin.show(); mainWin.focus();
 }
@@ -793,6 +803,38 @@ ipcMain.handle('check-now', () => check(true));
 // "Marcar como leído": apaga la marca naranja de las asignaturas con novedades hasta la siguiente novedad
 ipcMain.handle('mark-read', () => { state.seenAt = new Date().toISOString(); save(); return publicState(); });
 ipcMain.handle('login', () => openLogin());
+// "Volver a iniciar sesión" (Ajustes): cancela cualquier revisión en curso, borra la sesión y cachés de
+// persist:campus y abre la ventana de inicio de sesión, que con la sesión abierta se cerraría sola al cargar
+let relogging = false;
+ipcMain.handle('relogin', async () => {
+  if (relogging) return;
+  relogging = true;
+  try {
+    cancelActiveCheck();
+    if (loginWin && !loginWin.isDestroyed()) loginWin.destroy();
+    const ses = session.fromPartition(PARTITION);
+    await Promise.all([
+      ses.clearStorageData().catch(e => logEvent('clearStorageData falló: ' + e.message)),
+      ses.clearCache().catch(e => logEvent('clearCache falló: ' + e.message)),
+      ses.clearAuthCache().catch(e => logEvent('clearAuthCache falló: ' + e.message)),
+    ]);
+    logEvent('Sesión del campus cerrada a mano para volver a entrar');
+    state.needsLogin = true;
+    save();
+    openLogin();
+  } finally {
+    relogging = false;
+  }
+});
+// Adapta el color de los botones nativos de ventana (minimizar/maximizar/cerrar) al tema claro/oscuro en Windows
+ipcMain.handle('set-theme', (_e, dark) => {
+  const isDark = Boolean(dark);
+  if (process.platform !== 'win32' || !mainWin || mainWin.isDestroyed() || isDark === lastThemeDark) return;
+  try {
+    mainWin.setTitleBarOverlay({ color: '#00000000', symbolColor: isDark ? '#f5f5f7' : '#1d1d1f', height: 40 });
+    lastThemeDark = isDark;
+  } catch { /* sin soporte en versiones antiguas */ }
+});
 ipcMain.handle('new-topic', () => 'vigia-' + crypto.randomBytes(12).toString('hex'));
 ipcMain.handle('test-push', () => pushNotify('Vigía del Campus', 'Prueba: los avisos llegarán así.'));
 ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));

@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('vigia', {
   checkNow: () => ipcRenderer.invoke('check-now'),
   markRead: () => ipcRenderer.invoke('mark-read'),
   login: () => ipcRenderer.invoke('login'),
+  relogin: () => ipcRenderer.invoke('relogin'),
+  setTheme: dark => ipcRenderer.invoke('set-theme', Boolean(dark)),
   newTopic: () => ipcRenderer.invoke('new-topic'),
   testPush: () => ipcRenderer.invoke('test-push'),
   openNtfy: () => ipcRenderer.invoke('open-ntfy'),

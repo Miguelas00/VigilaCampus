@@ -30,18 +30,18 @@
 <p id="update" class="alert info" hidden><span id="updateText"></span> <a href="#" id="updateLink">Descargar</a></p>
 
 <main id="mainView" class="grid">
-  <section class="panel courses">
+  <section class="panel courses" data-panel="courses">
     <h2>Asignaturas vigiladas</h2>
     <div id="courses" class="course-list"><p class="empty">Inicia sesión para ver tus asignaturas.</p></div>
   </section>
 
-  <section id="deadlinesPanel" class="panel deadlines" hidden>
+  <section id="deadlinesPanel" class="panel deadlines" data-panel="deadlines" hidden>
     <h2>Próximas entregas</h2>
     <ul id="deadlines" class="deadline-list"></ul>
     <p id="deadlinesHint" class="hint">Te aviso al móvil 1 día y 2 horas antes de cada una que no hayas entregado.</p>
   </section>
 
-  <section class="panel feed">
+  <section class="panel feed" data-panel="feed">
     <div class="panel-head"><h2>Novedades</h2><button id="markRead" class="ghost small" hidden>Marcar como leído</button></div>
     <ol id="history" class="history"><li class="empty">Todavía no hay revisiones.</li></ol>
   </section>
@@ -49,17 +49,17 @@
 
 <!-- Mi curso: horario y próximas fechas de la Escuela y/o curso.json; evaluación de las guías docentes (o de curso.json) -->
 <main id="courseView" class="course-view" hidden>
-  <section class="panel timetable">
+  <section class="panel timetable" data-panel="timetable">
     <h2 id="courseTitle">Horario</h2>
     <div id="week" class="week"></div>
     <p id="scheduleNote" class="hint"></p>
   </section>
-  <section class="panel dates">
+  <section class="panel dates" data-panel="dates">
     <h2>Próximas fechas</h2>
     <ul id="dates" class="date-list"></ul>
     <p id="eventsNote" class="hint"></p>
   </section>
-  <section class="panel evaluation">
+  <section class="panel evaluation" data-panel="evaluation">
     <h2>Cómo se evalúa</h2>
     <div id="evalTabs" class="eval-tabs" role="group" aria-label="Asignatura"></div>
     <div id="evaluation"></div>
@@ -67,8 +67,8 @@
   </section>
 </main>
 
-<form id="settings" class="settings-view" hidden>
-  <section class="panel settings general">
+<form id="settings" hidden>
+  <section class="panel settings general" data-panel="general">
     <h2>General</h2>
     <label>Revisar cada
       <select id="interval">
@@ -96,9 +96,26 @@
       <button type="button" id="testPush" class="ghost small">Enviar prueba al móvil</button>
       <span id="testResult" class="hint" aria-live="polite"></span>
     </span>
+    <label>Tema
+      <select id="theme">
+        <option value="auto">Automático (sistema)</option>
+        <option value="light">Claro</option>
+        <option value="dark">Oscuro</option>
+      </select>
+    </label>
+    <div class="field">Aspecto y cuenta
+      <span class="row">
+        <button type="button" id="resetLayout" class="ghost small">Restaurar diseño</button>
+        <button type="button" id="relogin" class="ghost small">Iniciar sesión / cambiar cuenta</button>
+      </span>
+    </div>
+    <p id="reloginConfirm" class="confirm" hidden>¿Cerrar la sesión actual del campus para volver a entrar? Tus ajustes y el historial se conservan.
+      <button type="button" id="reloginYes" class="primary small">Cerrar sesión y entrar</button>
+      <button type="button" id="reloginNo" class="ghost small">Cancelar</button></p>
+    <p id="layoutResult" class="hint" aria-live="polite"></p>
   </section>
 
-  <section class="panel settings telegram">
+  <section class="panel settings telegram" data-panel="telegram">
     <h2>Avisos al móvil por Telegram</h2>
     <ol class="steps hint">
       <li>En Telegram abre <a href="#" id="botfatherLink">@BotFather</a>, escribe /newbot y sigue los pasos.</li>
@@ -115,7 +132,7 @@
     <p id="tgStatus" class="hint" aria-live="polite"></p>
   </section>
 
-  <section class="panel settings ntfy">
+  <section class="panel settings ntfy" data-panel="ntfy">
     <h2>Avisos al móvil por ntfy</h2>
     <div class="field">
       <label for="topic">Tema de ntfy</label>
@@ -128,12 +145,13 @@
       <a href="#" id="ntfyLink">Más sobre ntfy</a></p>
   </section>
 
-  <section class="panel settings log">
+  <section class="panel settings log" data-panel="log">
     <h2>Últimas revisiones</h2>
     <p class="hint">Si lleva más de 3 horas sin poder revisar con el ordenador encendido, te avisa.</p>
     <ol id="checkLog" class="check-log"><li class="empty">Todavía no hay revisiones registradas.</li></ol>
   </section>
 </form>
+<script src="layout.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

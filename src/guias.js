@@ -30,8 +30,8 @@ function normName(s) {
   }
   return n;
 }
-const BY_NAME = Object.fromEntries(Object.entries(SUBJECTS).map(([code, name]) => [normName(name), code]));
-const guideCode = courseName => BY_NAME[normName(courseName)] || null;
+const BY_NAME = new Map(Object.entries(SUBJECTS).map(([code, name]) => [normName(name), code]));
+const guideCode = courseName => BY_NAME.get(normName(courseName)) || null;
 
 // Texto de un campo en HTML: una línea por párrafo o punto de lista, sin etiquetas
 function htmlLines(html) {
@@ -50,7 +50,7 @@ const MAX_PARTS = 30, MAX_LINES = 50, MAX_TEXT = 1000;
 // Solo la evaluación continua (idTipoSE 1), que es la de por defecto en la convocatoria ordinaria
 function parseGuide(sistemas, obs) {
   const parts = (Array.isArray(sistemas && sistemas.data) ? sistemas.data : [])
-    .filter(p => p && p.idTipoSE === 1 && Number(p.porcentaje) > 0)
+    .filter(p => p && p.idTipoSE === 1 && Number.isFinite(Number(p.porcentaje)) && Number(p.porcentaje) > 0)
     .slice(0, MAX_PARTS)
     .map(p => ({
       name: String(p.desSE || '').trim().slice(0, 200),
@@ -84,7 +84,7 @@ async function fetchGuide(getJson, code, year) {
     getJson(`${API}/GuiaSistemasEvaluacion/web/datos/${id}`),
     getJson(`${API}/GuiaSistemasEvaluacionObservaciones/web/datos/${id}`),
   ]);
-  return { code, year, name: SUBJECTS[code] || String(info.desAsignatura || ''), ...parseGuide(sistemas, obs) };
+  return { code, year, name: (Object.hasOwn(SUBJECTS, code) && SUBJECTS[code]) || String(info.desAsignatura || ''), ...parseGuide(sistemas, obs) };
 }
 
 module.exports = { SUBJECTS, normName, guideCode, htmlLines, parseGuide, partsKey, fetchGuide };

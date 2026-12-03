@@ -45,6 +45,9 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Al cerrar la ventana sigue funcionando en la bandeja del sistema. Para cerrarla del todo, usa **Salir** en el icono de la bandeja.
 - Con "Abrir al encender el ordenador" se inicia sola y oculta al arrancar el equipo.
 - Si el campus cierra la sesión, la app intenta volver a entrar con el botón de la cuenta UCLM, como harías tú. Si hace falta tu contraseña, te avisa para que pulses **Iniciar sesión**.
+- Para entrar con otra cuenta (o volver a iniciar sesión a mano), en Ajustes pulsa **Iniciar sesión / cambiar cuenta**. Tus ajustes y el historial se conservan.
+- **Paneles a tu gusto**: en la pantalla principal, en "Mi curso" y en Ajustes puedes cambiar el tamaño de los paneles arrastrando el hueco que hay entre ellos (doble clic para volver al tamaño de antes) y cambiarlos de sitio arrastrando su título encima de otro. **Restaurar diseño**, en Ajustes, lo deja todo como al principio.
+- **Tema** claro, oscuro o automático (como Windows), en Ajustes. Con "Efectos de transparencia" activado en Windows, los paneles son de cristal translúcido.
 
 ## Privacidad
 
@@ -56,6 +59,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.9.0**: diseño nuevo de cristal translúcido con tema claro y oscuro, paneles que se pueden mover y cambiar de tamaño, y botón para cambiar de cuenta.
 - **1.8.2**: revisa bien al encender el ordenador y te avisa en el escritorio aunque no haya nada nuevo. Gasta la mitad de memoria.
 - **1.8.1**: arreglos de "Marcar como leído", mejoras de seguridad y de accesibilidad.
 - **1.8.0**: horario, exámenes y festivos de la Escuela en "Mi curso", sin preparar nada a mano.

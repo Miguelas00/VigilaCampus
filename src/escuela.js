@@ -48,10 +48,10 @@ function validSchool(d) {
 
 // Semestre de hoy: el que contiene la fecha; antes del primero, el primero; después del último, el último
 function semesterOf(school, now) {
+  const sems = (Array.isArray(school && school.semesters) ? school.semesters : []).slice().sort((a, b) => a.from.localeCompare(b.from));
+  if (!sems.length) return null;
   const t = new Date(now);
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  const sems = school.semesters.slice().sort((a, b) => a.from.localeCompare(b.from));
-  if (!sems.length) return null;
   return (sems.find(s => s.from <= today && today <= s.to) || (today < sems[0].from ? sems[0] : sems[sems.length - 1])).n;
 }
 
@@ -63,10 +63,10 @@ function schoolCourse(school, codes, now) {
   for (const [id, code] of Object.entries(codes || {})) {
     if (typeof code === 'string' && CODE.test(code) && Object.hasOwn(school.subjects, code)) byCode[code] = id;
   }
-  const ids = Object.values(byCode);
-  if (!ids.length) return null;
+  const entries = Object.entries(byCode);
+  if (!entries.length) return null;
   const courses = {};
-  for (const [code, id] of Object.entries(byCode)) courses[id] = { ...school.subjects[code] };
+  for (const [code, id] of entries) courses[id] = { ...school.subjects[code] };
   const sem = semesterOf(school, now);
   const hasCode = code => typeof code === 'string' && CODE.test(code) && Object.hasOwn(byCode, code);
   const schedule = ((sem && school.schedule && school.schedule[sem]) || []).filter(s => s && hasCode(s.code))

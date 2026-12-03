@@ -16,10 +16,11 @@ const at = (date, time) => {
 // Fechas desde hoy (las de hoy siguen aunque ya haya pasado la hora), en orden
 function nextDates(events, now) {
   const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const start = today.getTime();
   return (Array.isArray(events) ? events : [])
     .filter(e => e && typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && typeof e.text === 'string' && e.text)
     .map(e => ({ ...e, at: at(e.date, e.time) }))
-    .filter(e => e.at >= today.getTime())
+    .filter(e => e.at >= start)
     .sort((a, b) => a.at - b.at);
 }
 

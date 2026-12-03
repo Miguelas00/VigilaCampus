@@ -3,7 +3,27 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const hhmm = iso => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const when = iso => new Date(iso).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+// Tema: claro, oscuro o automático según el sistema (guardado en localStorage y aplicado al instante)
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+const loadTheme = () => {
+  try { const t = localStorage.getItem('theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
+  catch { return 'auto'; }
+};
+const saveTheme = m => { try { localStorage.setItem('theme', m); } catch { /* sin almacenamiento */ } };
+// data-theme queda siempre en "light" o "dark" (con "Automático", el del sistema): el CSS solo tiene una copia del oscuro
+function applyTheme(pref) {
+  const mode = pref === 'light' || pref === 'dark' ? pref : 'auto';
+  const dark = mode === 'auto' ? themeMedia.matches : mode === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').value = mode;
+  if (window.vigia && window.vigia.setTheme) window.vigia.setTheme(dark);
+}
+applyTheme(loadTheme());
+
 let state = null;
+// Evita reconstruir listas grandes del DOM cuando el estado recibido no cambia su contenido
+const rendered = {};
+const unchanged = (k, v) => { const j = JSON.stringify(v); if (rendered[k] === j) return true; rendered[k] = j; return false; };
 
 function render(s) {
   state = s;
@@ -67,6 +87,7 @@ function renderCourses(s) {
   // Por id de la asignatura; el historial anterior a la 1.1.0 no lo guardaba y se compara por nombre
   for (const h of s.history) if (new Date(h.at) > since) h.groups.forEach(g => recent.add(g.id || g.course));
   $('markRead').hidden = !recent.size;
+  if (unchanged('courses', [s.knownCourses, s.config.courses, [...recent]])) return;
 
   box.replaceChildren();
   const watched = s.config.courses || [];
@@ -136,7 +157,7 @@ function renderDeadlines(deadlines, undated, reminders = [24, 2]) {
 
 function renderHistory(history) {
   const list = $('history');
-  if (!history.length) return;
+  if (!history.length || unchanged('history', history)) return;
   list.replaceChildren();
   for (const h of history) {
     const li = el('li');
@@ -166,7 +187,7 @@ function renderHistory(history) {
 const STATUS = { ok: 'Bien', partial: 'Con avisos', login: 'Sesión caducada', offline: 'Sin conexión', timeout: 'Tardó demasiado', error: 'Falló' };
 function renderCheckLog(log) {
   const list = $('checkLog');
-  if (!log.length) return;
+  if (!log.length || unchanged('checkLog', log)) return;
   list.replaceChildren();
   const today = new Date().toDateString();
   for (const e of log) {
@@ -210,7 +231,13 @@ const pct = n => `${String(n).replace('.', ',')} %`;
 let evalCourse = null; // asignatura elegida en "Cómo se evalúa"
 function renderCourseInfo(info) {
   $('courseBtn').hidden = !info;
-  if (!info) { if (!$('courseView').hidden) showView('mainView'); return; }
+  if (!info) { rendered.courseInfo = ''; if (!$('courseView').hidden) showView('mainView'); return; }
+  const ids = Object.keys(info.evaluation);
+  if (!ids.includes(evalCourse)) evalCourse = ids[0];
+  const now = new Date();
+  const today = now.getDay(); // 1 = lunes
+  const hm = now.toTimeString().slice(0, 5);
+  if (unchanged('courseInfo', [info, evalCourse, today, hm])) return;
   const short = id => (info.courses[id] && info.courses[id].short) || '';
   const full = id => (info.courses[id] && info.courses[id].name) || id;
   // Sin horario ni fechas solo está la evaluación de las guías docentes
@@ -223,9 +250,6 @@ function renderCourseInfo(info) {
   const updated = info.updated && localDate(info.updated);
   $('courseSources').textContent = [info.sources, updated && `Actualizado el ${updated}.`].filter(Boolean).join(' ');
 
-  const now = new Date();
-  const today = now.getDay(); // 1 = lunes
-  const hm = now.toTimeString().slice(0, 5);
   const week = $('week');
   week.replaceChildren();
   for (const d of info.week) {
@@ -260,8 +284,6 @@ function renderCourseInfo(info) {
   }
 
   // Una asignatura cada vez: se elige con los botones de arriba (por defecto, la primera)
-  const ids = Object.keys(info.evaluation);
-  if (!ids.includes(evalCourse)) evalCourse = ids[0];
   const tabs = $('evalTabs');
   const keepFocus = tabs.contains(document.activeElement);
   tabs.replaceChildren();
@@ -369,6 +391,29 @@ $('testPush').addEventListener('click', async () => {
 $('ntfyLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openNtfy(); });
 $('updateLink').addEventListener('click', e => { e.preventDefault(); window.vigia.openUpdate(); });
 $('settings').addEventListener('submit', e => e.preventDefault());
+
+// Paneles redimensionables y reordenables (layout.js). Cada pantalla, dos columnas: [izquierda], [derecha]
+const layouts = [
+  setupLayout($('mainView'), { order: [['courses'], ['deadlines', 'feed']] }),
+  setupLayout($('courseView'), { order: [['timetable', 'evaluation'], ['dates']] }),
+  setupLayout($('settings'), { order: [['general'], ['telegram', 'ntfy', 'log']] }),
+];
+$('resetLayout').addEventListener('click', () => {
+  for (const l of layouts) l.reset();
+  $('layoutResult').textContent = 'Diseño restaurado.';
+});
+// Cambiar de cuenta cierra la sesión del campus: se pide confirmación antes
+$('relogin').addEventListener('click', () => { $('reloginConfirm').hidden = false; $('reloginYes').focus(); });
+$('reloginNo').addEventListener('click', () => { $('reloginConfirm').hidden = true; });
+$('reloginYes').addEventListener('click', async () => {
+  $('reloginConfirm').hidden = true;
+  $('layoutResult').textContent = 'Abriendo la ventana para iniciar sesión…';
+  try { await window.vigia.relogin(); $('layoutResult').textContent = ''; }
+  catch { $('layoutResult').textContent = 'No se pudo cerrar la sesión. Inténtalo otra vez.'; }
+});
+
+$('theme').addEventListener('change', e => { const m = e.target.value; saveTheme(m); applyTheme(m); });
+themeMedia.addEventListener('change', () => { if (loadTheme() === 'auto') applyTheme('auto'); });
 
 window.vigia.onState(render);
 window.vigia.getState().then(render);
