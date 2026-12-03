@@ -304,6 +304,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .history li li::marker { color: var(--sys-orange); }
 .history .detail { margin: 2px 0 4px; color: var(--label-2); font-size: 13px; }
 .history .note { margin: 4px 0 0; color: var(--label-2); }
+.last-quiet { margin: 8px 0 2px; padding: 7px 12px; border-radius: var(--r-pill); background: var(--fill-2); color: var(--label-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .empty { color: var(--label-2); }
 
 /* Próximas entregas: las ya entregadas, atenuadas */

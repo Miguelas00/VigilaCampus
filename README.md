@@ -28,7 +28,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 ## Cómo funciona
 
 - Revisa sola cada cierto tiempo (1 hora por defecto, se cambia en Ajustes) y también cuando pulsas **Revisar ahora**.
-- Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano).
+- Solo te escribe al móvil si hay algo nuevo. Si no hay cambios, no envía nada (en "Novedades" verás "Sin novedades" cuando revises a mano, y arriba una línea con la hora de la última revisión si no encontró nada).
 - Cada novedad lleva su enlace directo: el material, el hilo del foro o tus notas. En Telegram se pulsa la propia novedad; en ntfy el enlace va debajo.
 - Los avisos nuevos de los foros traen el principio del mensaje del profesor, para saber de qué va sin abrirlo.
 - **Recordatorio de entregas**: lee las entregas del calendario del campus y te avisa antes de cada tarea o cuestionario que aún no hayas entregado: por defecto **1 día y 2 horas antes**, y en Ajustes puedes elegir otros plazos (de 1 hora a 3 días) o desactivarlo. Antes de un aviso de 3 horas o menos, vuelve a mirar si ya la has entregado. Si el aviso cae en tu horario de silencio, te llega un poco antes de que empiece. Si un profesor cambia la fecha de una entrega, también te avisa.
@@ -59,6 +59,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.9.1**: en "Novedades", una línea dice cuándo fue la última revisión si no encontró nada nuevo.
 - **1.9.0**: diseño nuevo de cristal translúcido con tema claro y oscuro, paneles que se pueden mover y cambiar de tamaño, y botón para cambiar de cuenta.
 - **1.8.2**: revisa bien al encender el ordenador y te avisa en el escritorio aunque no haya nada nuevo. Gasta la mitad de memoria.
 - **1.8.1**: arreglos de "Marcar como leído", mejoras de seguridad y de accesibilidad.

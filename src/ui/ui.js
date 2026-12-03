@@ -52,6 +52,7 @@ function render(s) {
   renderCourses(s);
   renderDeadlines(s.deadlines || [], s.undated || [], rem);
   renderHistory(s.history);
+  renderLastQuiet(s.checkLog || [], s.history);
   renderCheckLog(s.checkLog || []);
   renderCourseInfo(s.courseInfo);
 
@@ -181,6 +182,22 @@ function renderHistory(history) {
     }
     list.append(li);
   }
+}
+
+// Las revisiones automáticas sin cambios no se apuntan en Novedades (la llenarían cada hora): si la última fue bien y
+// no dejó nada en la lista, una línea arriba lo dice. checkLog guarda la hora del final; la novedad, una de en medio.
+function lastQuietText(log, history) {
+  const last = log[0];
+  if (!last || last.status !== 'ok') return '';
+  const end = Date.parse(last.at), start = end - (last.secs + 1) * 1000;
+  if (history.length && Date.parse(history[0].at) >= start) return ''; // esa revisión ya tiene su entrada
+  const today = new Date().toDateString() === new Date(end).toDateString();
+  return `Última revisión: ${today ? 'hoy a las ' + hhmm(last.at) : when(last.at)}, sin novedades.`;
+}
+function renderLastQuiet(log, history) {
+  const text = lastQuietText(log, history);
+  $('lastQuiet').hidden = !text;
+  $('lastQuiet').textContent = text;
 }
 
 // Últimas revisiones: hora, resultado y cuánto tardó; si falló, por qué y cuándo lo vuelve a intentar
