@@ -1,6 +1,7 @@
 {
   "name": "vigia-del-campus",
   "productName": "Vigía del Campus",
+  "desktopName": "vigia-del-campus.desktop",
   "version": "1.9.2",
   "description": "Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM",
   "main": "src/main.js",
@@ -8,8 +9,11 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/diff.test.js test/scraper.test.js test/update.test.js test/quiet.test.js test/deadlines.test.js test/health.test.js test/curso.test.js test/guias.test.js test/escuela.test.js test/layout.test.js",
-    "dist:linux": "electron-builder --linux AppImage deb"
+    "test": "node --test test/diff.test.js test/scraper.test.js test/update.test.js test/quiet.test.js test/deadlines.test.js test/health.test.js test/curso.test.js test/guias.test.js test/escuela.test.js test/layout.test.js test/linux.test.js",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:linux:appimage": "electron-builder --linux AppImage",
+    "dist:linux:deb": "electron-builder --linux deb",
+    "dist:linux:dir": "electron-builder --linux dir"
   },
   "build": {
     "appId": "io.github.vigiadelcampus",
@@ -21,7 +25,17 @@
       "category": "Education",
       "icon": "build/icon.png",
       "maintainer": "Miguel Ángel Cortés Verdú",
-      "executableName": "vigia-del-campus"
+      "executableName": "vigia-del-campus",
+      "syncDesktopName": true,
+      "desktop": {
+        "entry": {
+          "Name": "Vigía del Campus",
+          "GenericName": "Monitor del Campus Virtual UCLM",
+          "Comment": "Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM",
+          "StartupWMClass": "vigia-del-campus",
+          "Keywords": "UCLM;Campus Virtual;Moodle;Universidad;Notas;Entregas;"
+        }
+      }
     },
     "win": {
       "icon": "build/icon.ico",

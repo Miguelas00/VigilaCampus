@@ -1,0 +1,59 @@
+# Maintainer: Miguel Ángel Cortés Verdú
+
+pkgname=vigia-del-campus
+pkgver=1.9.2
+pkgrel=1
+pkgdesc="Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM"
+arch=('x86_64')
+url="https://github.com/Miguelas00/VigilaCampus"
+license=('MIT')
+depends=('gtk3' 'nss' 'alsa-lib' 'libxss' 'libxtst' 'at-spi2-core' 'libdrm' 'mesa')
+optdepends=(
+  'gnome-keyring: guardado cifrado del código del bot de Telegram'
+  'libsecret: integración con el llavero del sistema'
+  'libayatana-appindicator: icono en la bandeja del sistema en GNOME/X11'
+)
+makedepends=('nodejs')
+options=('!strip' '!debug')
+source=('vigia-del-campus.desktop' 'vigia-del-campus.sh')
+sha256sums=('SKIP' 'SKIP')
+
+build() {
+  local _repo_root
+  _repo_root="$(realpath "${startdir}/../..")"
+
+  if [[ ! -f "${_repo_root}/package.json" ]]; then
+    echo "No se encontró package.json en ${_repo_root}" >&2
+    return 1
+  fi
+
+  if [[ ! -d "${_repo_root}/node_modules/electron/dist" ]]; then
+    if ! command -v npm >/dev/null 2>&1; then
+      echo "Se necesita npm en PATH para instalar dependencias (o instalar el paquete 'npm')." >&2
+      return 1
+    fi
+    (cd "${_repo_root}" && npm ci)
+  fi
+
+  rm -rf "${srcdir}/dist"
+  (
+    cd "${_repo_root}"
+    ./node_modules/.bin/electron-builder \
+      --linux dir \
+      --config.directories.output="${srcdir}/dist" \
+      --config.electronDist="${_repo_root}/node_modules/electron/dist"
+  )
+}
+
+package() {
+  local _repo_root
+  _repo_root="$(realpath "${startdir}/../..")"
+
+  install -dm755 "${pkgdir}/opt/${pkgname}"
+  cp -a "${srcdir}/dist/linux-unpacked/." "${pkgdir}/opt/${pkgname}/"
+
+  install -Dm755 "${srcdir}/vigia-del-campus.sh" "${pkgdir}/usr/bin/${pkgname}"
+  install -Dm644 "${srcdir}/vigia-del-campus.desktop" "${pkgdir}/usr/share/applications/${pkgname}.desktop"
+  install -Dm644 "${_repo_root}/build/icon.png" "${pkgdir}/usr/share/icons/hicolor/512x512/apps/${pkgname}.png"
+  install -Dm644 "${_repo_root}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

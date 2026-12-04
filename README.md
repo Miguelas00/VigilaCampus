@@ -1,6 +1,6 @@
 # Vigía del Campus
 
-App de escritorio para Windows que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros. Además, te recuerda las entregas que tienes pendientes.
+App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa cuando hay material nuevo, material eliminado o renombrado (también dentro de subsecciones), notas nuevas o cambiadas y avisos nuevos en los foros. Además, te recuerda las entregas que tienes pendientes.
 No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del campus. Sirve con el campus en español o en inglés.
 
 ## Instalar
@@ -10,7 +10,19 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Se instala solo para tu usuario y no pide permisos de administrador.
 - **Para actualizar**, instala la versión nueva encima de la que tienes: se conservan tu sesión, tus ajustes y tus asignaturas. La app no se actualiza sola, pero desde la 1.1.0 te avisa en la ventana cuando hay una versión nueva, con un enlace para descargarla.
 
-**Linux:** todavía no hay paquete publicado. Se puede generar desde el código con `npm run dist:linux` (AppImage y .deb), pero no está probado. En GNOME, para ver el icono en la bandeja hace falta la extensión "AppIndicator".
+**Linux:**
+- **AppImage (cualquier distribución):** descarga `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (o genérala con `npm run dist:linux:appimage`), dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ejecútala.
+- **Debian / Ubuntu (`.deb`):** descarga `Vigia-del-Campus-<versión>-linux-amd64.deb` (o genéralo con `npm run dist:linux:deb`) e instálalo con `sudo apt install ./Vigia-del-Campus-*.deb`.
+- **Arch Linux / Omarchy:** incluye un `PKGBUILD` listo en [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) que instala la app en `/opt/vigia-del-campus`, el comando `vigia-del-campus`, el icono y la entrada del lanzador de aplicaciones:
+  ```bash
+  cd packaging/arch
+  makepkg -si
+  ```
+- **Wayland, Hyprland y bandeja del sistema:**
+  - En Wayland (incluido Omarchy / Hyprland) la app detecta el entorno automáticamente y usa el llavero del sistema (`gnome-keyring` / `libsecret`) para cifrar el código del bot de Telegram.
+  - Con **Abrir al encender el ordenador**, en Hyprland/wlroots activa el servicio de usuario `systemd` (`~/.config/systemd/user/vigia-del-campus.service`), mientras que en GNOME, KDE o XFCE crea `~/.config/autostart/vigia-del-campus.desktop`.
+  - En Omarchy el icono de la bandeja y las notificaciones funcionan de serie con la barra del sistema. En GNOME hace falta la extensión "AppIndicator" para ver el icono en la bandeja.
+- **Arranque dual (Windows + Linux):** Windows y Linux guardan la sesión del campus, los ajustes y la foto de asignaturas por separado (`%APPDATA%\Vigía del Campus` en Windows y `~/.config/Vigía del Campus` en Linux), y cada sistema cifra el código del bot de Telegram con su propio llavero. Al instalarla en Linux basta con iniciar sesión en el campus y configurar Telegram/ntfy una sola vez.
 
 ## Primeros pasos
 
@@ -36,7 +48,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - En **Próximas entregas**, encima de "Novedades", salen primero las pendientes (en rojo las que vencen en menos de 24 horas) y después las ya entregadas, en gris. Pulsa una para abrir la tarea en el navegador.
 - Las tareas que no tienen fecha de cierre en el campus también salen. Si el profesor escribe la fecha en el título o en la descripción ("Fecha límite de entrega: 9 de diciembre de 2026 a las 8:00"), la app la usa, con sus recordatorios. Si no, salen como "Sin fecha".
 - Lee también el material de los temas plegados, y te avisa cuando algo que estaba "No disponible" se abre ("Ya disponible").
-- **Mi curso** (el botón del calendario): cómo se evalúa cada asignatura, sacado de su guía docente de la UCLM y actualizado cada día (te avisa si cambian los porcentajes). Solo para el Grado en Ingeniería de Tecnologías de Telecomunicación de Cuenca. También el horario de tus asignaturas en el semestre actual y las fechas de examen, los festivos y los periodos de exámenes, sacados de la planificación de la Escuela: están en [`datos/gitt-cuenca-2026-27.json`](datos/gitt-cuenca-2026-27.json) y la app lo descarga sola cada día, así que si la Escuela cambia un examen basta con actualizar ese archivo (cómo está hecho y cómo corregirlo, en [`datos/README.md`](datos/README.md)). Si quieres añadir lo tuyo (entregas, avisos de los profesores, tu horario), pon un archivo `curso.json` en `%APPDATA%\Vigía del Campus` (el formato está al principio de `src/curso.js`): lo que pongas ahí manda sobre lo de la Escuela.
+- **Mi curso** (el botón del calendario): cómo se evalúa cada asignatura, sacado de su guía docente de la UCLM y actualizado cada día (te avisa si cambian los porcentajes). Solo para el Grado en Ingeniería de Tecnologías de Telecomunicación de Cuenca. También el horario de tus asignaturas en el semestre actual y las fechas de examen, los festivos y los periodos de exámenes, sacados de la planificación de la Escuela: están en [`datos/gitt-cuenca-2026-27.json`](datos/gitt-cuenca-2026-27.json) y la app lo descarga sola cada día, así que si la Escuela cambia un examen basta con actualizar ese archivo (cómo está hecho y cómo corregirlo, en [`datos/README.md`](datos/README.md)). Si quieres añadir lo tuyo (entregas, avisos de los profesores, tu horario), pon un archivo `curso.json` en `%APPDATA%\Vigía del Campus` (Windows) o `~/.config/Vigía del Campus` (Linux) (el formato está al principio de `src/curso.js`): lo que pongas ahí manda sobre lo de la Escuela.
 - **Marcar como leído** en "Novedades" quita la marca naranja de las asignaturas.
 - Si lleva 3 horas con el ordenador encendido sin poder revisar el campus, te avisa. En Ajustes, "Últimas revisiones" muestra cómo fueron las últimas.
 - **Silencio en el móvil** (en Ajustes): elige unas horas, por ejemplo de 0:00 a 8:00, en las que no te escriba al móvil. Lo que llegue en ese tiempo te llega junto al acabar. En el ordenador se avisa siempre.
@@ -47,7 +59,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Si el campus cierra la sesión, la app intenta volver a entrar con el botón de la cuenta UCLM, como harías tú. Si hace falta tu contraseña, te avisa para que pulses **Iniciar sesión**.
 - Para entrar con otra cuenta (o volver a iniciar sesión a mano), en Ajustes pulsa **Iniciar sesión / cambiar cuenta**. Tus ajustes y el historial se conservan.
 - **Paneles a tu gusto**: en la pantalla principal, en "Mi curso" y en Ajustes puedes cambiar el tamaño de los paneles arrastrando el hueco que hay entre ellos (doble clic para volver al tamaño de antes) y cambiarlos de sitio arrastrando su título encima de otro. **Restaurar diseño**, en Ajustes, lo deja todo como al principio.
-- **Tema** claro, oscuro o automático (como Windows), en Ajustes. Con "Efectos de transparencia" activado en Windows, los paneles son de cristal translúcido.
+- **Tema** claro, oscuro o automático (como el sistema), en Ajustes. Con "Efectos de transparencia" activado en Windows, los paneles son de cristal translúcido.
 
 ## Privacidad
 
@@ -55,7 +67,7 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - Telegram: los avisos son mensajes privados de tu bot, solo los recibes tú. El código del bot se guarda cifrado en tu ordenador. No lo compartas, porque con él se puede escribir como tu bot.
 - ntfy: los avisos pasan por el servidor público ntfy.sh. Cualquiera que conozca el nombre del tema podría leerlos, por eso **Crear tema** genera un nombre aleatorio difícil de adivinar. No lo compartas.
 - Además del campus y de Telegram o ntfy (si los configuras), la app solo se conecta a GitHub (para ver si hay versión nueva y descargar los datos de la Escuela) y a Planea, la web de las guías docentes de la UCLM. A ninguno de los dos le envía nada tuyo: solo descarga datos públicos.
-- Al desinstalar se conservan tus datos (`%APPDATA%\Vigía del Campus`) por si la vuelves a instalar. Si quieres borrarlo todo, elimina esa carpeta.
+- Al desinstalar se conservan tus datos (`%APPDATA%\Vigía del Campus` en Windows, `~/.config/Vigía del Campus` en Linux) por si la vuelves a instalar. Si quieres borrarlo todo, elimina esa carpeta.
 
 ## Versiones
 
@@ -69,7 +81,11 @@ El instalador de la última versión y sus novedades están en [Releases](https:
 
 ## Para desarrolladores
 
-`npm install`, `npm start` y `npm test`. Los instaladores de Linux se generan con `npm run dist:linux`.
+`npm install`, `npm start` y `npm test`.
+
+En Linux los paquetes se generan con:
+- `npm run dist:linux` (AppImage y `.deb`; en Arch Linux hace falta `libxcrypt-compat` para que `fpm` genere el `.deb`, o puedes usar `npm run dist:linux:appimage` / `npm run dist:linux:deb` por separado).
+- Paquete nativo de Arch / Omarchy: `cd packaging/arch && makepkg -si` (o `PKGDEST=../../dist makepkg -f` para dejar el `.pkg.tar.zst` en `dist/` sin instalarlo).
 
 El de Windows se genera en dos pasos (no hace falta instalar NSIS: se usa la copia que descarga electron-builder):
 1. `npx electron-builder --win nsis --x64 --config.electronDist=node_modules/electron/dist`. Termina con un error porque intenta usar `build/installer.nsi` como script propio, pero deja preparada la carpeta `dist/win-unpacked`, que es lo que hace falta.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Vigía del Campus
+GenericName=Monitor del Campus Virtual UCLM
+Comment=Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM
+Exec=/usr/bin/vigia-del-campus %U
+Icon=vigia-del-campus
+Terminal=false
+Categories=Education;
+Keywords=UCLM;Campus Virtual;Moodle;Universidad;Notas;Entregas;
+StartupNotify=true
+StartupWMClass=vigia-del-campus

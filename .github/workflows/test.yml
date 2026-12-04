@@ -23,5 +23,5 @@ jobs:
       - run: npm test
         env:
           TZ: Europe/Madrid
-      - name: Comprobar versión del instalador
-        run: node -e 'const v = require("./package.json").version, nsi = require("fs").readFileSync("build/installer.nsi", "utf8"); if (!nsi.includes("!define VERSION \"" + v + "\"")) { console.error("build/installer.nsi no coincide con package.json (" + v + ")"); process.exit(1); }'
+      - name: Comprobar versión de los instaladores
+        run: node -e 'const fs = require("fs"), v = require("./package.json").version, nsi = fs.readFileSync("build/installer.nsi", "utf8"), pkg = fs.readFileSync("packaging/arch/PKGBUILD", "utf8"); if (!nsi.includes("!define VERSION \"" + v + "\"")) { console.error("build/installer.nsi no coincide con package.json (" + v + ")"); process.exit(1); } if (!new RegExp("^pkgver=" + v.replace(/\./g, "\\.") + "$", "m").test(pkg)) { console.error("packaging/arch/PKGBUILD no coincide con package.json (" + v + ")"); process.exit(1); }'

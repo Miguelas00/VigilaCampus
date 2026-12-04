@@ -1,7 +1,9 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, nativeTheme, shell, session, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
+const { DESKTOP_ID, linuxChromiumSwitches, applyLinuxAutostart, shouldShowOnSecondInstance } = require('./linux');
 const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
@@ -33,6 +35,14 @@ if (!app.requestSingleInstanceLock()) {
   return; // ya hay otra abierta: esta no debe revisar ni escribir el estado
 }
 
+if (process.platform === 'linux') {
+  for (const [flag, value] of linuxChromiumSwitches()) {
+    if (value != null) app.commandLine.appendSwitch(flag, value);
+    else app.commandLine.appendSwitch(flag);
+  }
+  if (typeof app.setDesktopName === 'function') app.setDesktopName(DESKTOP_ID);
+}
+
 // ---------- Registro de errores ----------
 // registro.log junto al estado: arranques, revisiones que fallan y errores inesperados. Sirve para saber qué pasó
 // cuando la app no revisa (el 3 dic 2026 arrancó con el PC y no llegó a revisar, sin dejar rastro).
@@ -43,7 +53,7 @@ function logEvent(msg) {
     if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 200000) fs.renameSync(LOG_FILE, LOG_FILE + '.old');
     // Un error de red podría llevar la dirección de Telegram, con el código del bot dentro: se tapa
     const text = String(msg).replace(/bot\d+:[\w-]+/g, 'bot[oculto]');
-    fs.appendFileSync(LOG_FILE, `${new Date().toLocaleString('es-ES')}  ${text}\r\n`, { mode: 0o600 });
+    fs.appendFileSync(LOG_FILE, `${new Date().toLocaleString('es-ES')}  ${text}${os.EOL}`, { mode: 0o600 });
   } catch { /* sin registro la app funciona igual */ }
 }
 process.on('uncaughtException', e => logEvent('Error inesperado: ' + (e && e.stack || e)));
@@ -131,9 +141,14 @@ function openCampus(relPath) {
 // Límite de tiempo para Telegram, ntfy y GitHub: sin él, una petición colgada podía bloquear la app
 const NET_TIMEOUT = 20000;
 function desktopNotify(title, body, relPath) {
-  const n = new Notification({ title, body, icon: ICON });
-  n.on('click', () => { if (!openCampus(relPath)) showWindow(); });
-  n.show();
+  if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return;
+  try {
+    const n = new Notification({ title, body, icon: ICON });
+    n.on('click', () => { if (!openCampus(relPath)) showWindow(); });
+    n.show();
+  } catch (e) {
+    logEvent('No se pudo mostrar la notificación: ' + e.message);
+  }
 }
 
 async function sendNtfy(title, message) {
@@ -731,13 +746,13 @@ function applyOpenAtLogin() {
   const on = state.config.openAtLogin;
   if (!app.isPackaged) return; // en desarrollo no se toca el inicio del sistema
   if (process.platform === 'linux') {
-    const file = path.join(app.getPath('home'), '.config', 'autostart', 'vigia-del-campus.desktop');
-    if (!on) { fs.rmSync(file, { force: true }); return; }
-    const exe = process.env.APPIMAGE || process.execPath;
-    if (/[\r\n]/.test(exe)) return;
-    const safeExe = exe.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Vigía del Campus\nExec="${safeExe}" --hidden --al-encender\nX-GNOME-Autostart-enabled=true\n`);
+    applyLinuxAutostart({
+      enabled: on,
+      exe: process.env.APPIMAGE || process.execPath,
+      home: app.getPath('home'),
+      env: process.env,
+      log: logEvent,
+    });
   } else {
     app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden', '--al-encender'] });
   }
@@ -899,17 +914,41 @@ ipcMain.handle('save-config', (_e, cfg) => {
 });
 
 // ---------- Arranque ----------
-app.on('second-instance', showWindow);
+app.on('second-instance', (_e, argv) => {
+  if (shouldShowOnSecondInstance(argv)) showWindow();
+});
 app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
+app.on('before-quit', () => { cancelActiveCheck(); });
+
+let shuttingDown = false;
+function handleShutdownSignal(sig) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logEvent(`Cierre solicitado (${sig})`);
+  cancelActiveCheck();
+  app.quit();
+}
+if (process.platform !== 'win32') {
+  process.on('SIGTERM', () => handleShutdownSignal('SIGTERM'));
+  process.on('SIGINT', () => handleShutdownSignal('SIGINT'));
+}
 
 app.whenReady().then(() => {
   logEvent(`Arranque ${app.getVersion()}${atBoot ? ' (al encender el ordenador)' : startHidden ? ' (oculta)' : ''}`);
   setInterval(tick, 60000); // lo primero: si algo de lo siguiente fallara, la revisión de cada minuto sigue
   if (state.update && !isNewer(state.update, app.getVersion())) state.update = null;
   // safeStorage solo funciona con la app lista. Si no se puede descifrar (otro usuario u otro PC), hay que volver a pegarlo.
+  if (process.platform === 'linux' && !safeStorage.isEncryptionAvailable()) {
+    const backend = typeof safeStorage.getSelectedStorageBackend === 'function'
+      ? safeStorage.getSelectedStorageBackend() : 'desconocido';
+    logEvent(`Aviso: el llavero del sistema no está disponible (${backend}); el código del bot se guardará sin cifrar.`);
+  }
   if (state.config.tgTokenEnc) {
     try { state.config.tgToken = safeStorage.decryptString(Buffer.from(state.config.tgTokenEnc, 'base64')); }
-    catch { state.config.tgChatId = ''; state.config.tgChatName = ''; } // sin código, la app pedirá configurarlo otra vez
+    catch (e) {
+      logEvent('No se pudo descifrar el código del bot de Telegram; habrá que configurarlo de nuevo: ' + e.message);
+      state.config.tgChatId = ''; state.config.tgChatName = '';
+    }
     delete state.config.tgTokenEnc;
   }
   // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación ni descargas: se deniega todo
