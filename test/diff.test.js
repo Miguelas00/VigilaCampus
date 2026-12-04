@@ -54,6 +54,25 @@ test('la primera foto con los temas plegados no da su material ni los hilos de s
     [{ text: 'Nuevo: "Práctica 5" (Laboratorio)', path: '/mod/assign/view.php?id=4' }]);
 });
 
+test('los recuadros de texto de la página dicen el texto nuevo, no "Cambia de nombre"', () => {
+  const long = 'Avisos: La tutoría del próximo jueves 10, se adelanta al miércoles 9 en el mismo horario y lugar. '.repeat(3).slice(0, 150);
+  const prev = { name: 'PROG', grades: {}, forums: {}, items: {
+    1: { sec: 'Información', name: 'Avisos: Hay que elegir juego', type: 'label' },
+    2: { sec: '', name: '', type: 'label' }, // solo una imagen
+    3: { sec: '', name: 'Texto que se quita', type: 'label' },
+    4: { sec: '', name: '', type: 'label' } } };
+  const cur = { name: 'PROG', grades: {}, forums: {}, items: {
+    1: { sec: 'Información', name: long, type: 'label' },
+    2: { sec: '', name: '', type: 'label' },
+    5: { sec: 'Tema 2', name: 'Recordad traer la placa', type: 'label' },
+    6: { sec: '', name: '', type: 'label' } } };
+  assert.deepStrictEqual(diffCourse(prev, cur, '7'), [
+    { text: `Texto cambiado en la página: "${long.trimEnd()}…"`, path: '/mod/label/view.php?id=1' },
+    { text: 'Texto nuevo en la página (Tema 2): "Recordad traer la placa"', path: '/mod/label/view.php?id=5' },
+    { text: 'Texto quitado de la página: "Texto que se quita"' },
+  ]);
+});
+
 test('material de una foto antigua (sin tipo) no lleva enlace', () => {
   const cur = base();
   cur.items[3] = { sec: 'Prácticas', name: 'Práctica 5' };

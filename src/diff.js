@@ -6,6 +6,11 @@
 
 const isEmptyGrade = v => !v || v === '-';
 const modPath = (id, it) => (it.type ? `/mod/${it.type}/view.php?id=${id}` : undefined);
+// Los recuadros de texto de la página de la asignatura (type "label", p. ej. "Avisos: …") no son material: su
+// "nombre" es su texto (hasta 150 caracteres, ver activityName en scraper.js). Al editarlo no tiene sentido
+// "Cambia de nombre" con el texto viejo y el nuevo: se dice qué texto hay ahora. Los vacíos (solo una imagen) no avisan.
+const isLabel = it => it.type === 'label';
+const labelText = name => `"${name.length >= 150 ? name.trimEnd() + '…' : name}"`;
 
 function diffCourse(prev, cur, courseId) {
   const out = [];
@@ -18,6 +23,12 @@ function diffCourse(prev, cur, courseId) {
   const items = firstFull ? [] : Object.entries(cur.items);
   for (const [id, it] of items) {
     const old = prev.items[id];
+    if (isLabel(it)) {
+      if (!it.name) continue;
+      if (!old) add(`Texto nuevo en la página${it.sec ? ` (${it.sec})` : ''}: ${labelText(it.name)}`, modPath(id, it));
+      else if (old.name !== it.name) add(`Texto cambiado en la página: ${labelText(it.name)}`, modPath(id, it));
+      continue;
+    }
     if (!old) add(`Nuevo: "${it.name}"${it.sec ? ` (${it.sec})` : ''}${it.locked ? ' (todavía no disponible)' : ''}`, modPath(id, it));
     else if (old.name !== it.name) add(`Cambia de nombre: "${old.name}" → "${it.name}"`, modPath(id, it));
     // Material programado: estaba a la vista pero bloqueado y ya se puede abrir. Las fotos anteriores a la 1.7.0
@@ -25,7 +36,9 @@ function diffCourse(prev, cur, courseId) {
     if (old && old.locked && !it.locked) add(`Ya disponible: "${it.name}"${it.sec ? ` (${it.sec})` : ''}`, modPath(id, it));
   }
   for (const [id, it] of Object.entries(prev.items)) {
-    if (!cur.items[id]) add(`Eliminado: "${it.name}"`);
+    if (cur.items[id]) continue;
+    if (!isLabel(it)) add(`Eliminado: "${it.name}"`);
+    else if (it.name) add(`Texto quitado de la página: ${labelText(it.name)}`);
   }
 
   const grades = courseId && `/grade/report/user/index.php?id=${courseId}`;
