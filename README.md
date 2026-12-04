@@ -11,18 +11,10 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 - **Para actualizar**, instala la versión nueva encima de la que tienes: se conservan tu sesión, tus ajustes y tus asignaturas. La app no se actualiza sola, pero desde la 1.1.0 te avisa en la ventana cuando hay una versión nueva, con un enlace para descargarla.
 
 **Linux:**
-- **AppImage (cualquier distribución):** descarga `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (o genérala con `npm run dist:linux:appimage`), dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ejecútala.
-- **Debian / Ubuntu (`.deb`):** descarga `Vigia-del-Campus-<versión>-linux-amd64.deb` (o genéralo con `npm run dist:linux:deb`) e instálalo con `sudo apt install ./Vigia-del-Campus-*.deb`.
-- **Arch Linux / Omarchy:** incluye un `PKGBUILD` listo en [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) que instala la app en `/opt/vigia-del-campus`, el comando `vigia-del-campus`, el icono y la entrada del lanzador de aplicaciones:
-  ```bash
-  cd packaging/arch
-  makepkg -si
-  ```
-- **Wayland, Hyprland y bandeja del sistema:**
-  - En Wayland (incluido Omarchy / Hyprland) la app detecta el entorno automáticamente y usa el llavero del sistema (`gnome-keyring` / `libsecret`) para cifrar el código del bot de Telegram.
-  - Con **Abrir al encender el ordenador**, en Hyprland/wlroots activa el servicio de usuario `systemd` (`~/.config/systemd/user/vigia-del-campus.service`), mientras que en GNOME, KDE o XFCE crea `~/.config/autostart/vigia-del-campus.desktop`.
-  - En Omarchy el icono de la bandeja y las notificaciones funcionan de serie con la barra del sistema. En GNOME hace falta la extensión "AppIndicator" para ver el icono en la bandeja.
-- **Arranque dual (Windows + Linux):** Windows y Linux guardan la sesión del campus, los ajustes y la foto de asignaturas por separado (`%APPDATA%\Vigía del Campus` en Windows y `~/.config/Vigía del Campus` en Linux), y cada sistema cifra el código del bot de Telegram con su propio llavero. Al instalarla en Linux basta con iniciar sesión en el campus y configurar Telegram/ntfy una sola vez.
+- **AppImage (cualquier Linux):** descarga `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` de la [última versión](https://github.com/Miguelas00/VigilaCampus/releases/latest), dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ejecútala.
+- **Arch Linux / Omarchy:** descarga `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` de Releases e instálalo con `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (o compílalo desde [`packaging/arch`](packaging/arch/PKGBUILD) con `makepkg -si`).
+- **Debian / Ubuntu (`.deb`):** se genera desde el código con `npm run dist:linux:deb` y se instala con `sudo apt install ./dist/Vigia-del-Campus-*.deb`.
+- **Entorno y arranque dual:** en Wayland/Hyprland usa Ozone nativo, cifra el bot con `gnome-keyring` y arranca al inicio con `systemd --user` (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En arranque dual con Windows, cada sistema guarda su sesión, ajustes y llavero por separado (`~/.config/Vigía del Campus` en Linux).
 
 ## Primeros pasos
 
@@ -71,21 +63,20 @@ No usa IA ni gasta tokens. Funciona en tu ordenador con tu propia sesión del ca
 
 ## Versiones
 
+- **1.9.2**: avisos de recuadros de texto en la página ("Texto nuevo/cambiado/quitado en la página") y soporte oficial para Linux (Wayland/Hyprland, AppImage y paquete nativo para Arch/Omarchy).
 - **1.9.1**: en "Novedades", una línea dice cuándo fue la última revisión si no encontró nada nuevo.
 - **1.9.0**: diseño nuevo de cristal translúcido con tema claro y oscuro, paneles que se pueden mover y cambiar de tamaño, y botón para cambiar de cuenta.
 - **1.8.2**: revisa bien al encender el ordenador y te avisa en el escritorio aunque no haya nada nuevo. Gasta la mitad de memoria.
 - **1.8.1**: arreglos de "Marcar como leído", mejoras de seguridad y de accesibilidad.
 - **1.8.0**: horario, exámenes y festivos de la Escuela en "Mi curso", sin preparar nada a mano.
 
-El instalador de la última versión y sus novedades están en [Releases](https://github.com/Miguelas00/VigilaCampus/releases).
+Los instaladores de la última versión y sus novedades están en [Releases](https://github.com/Miguelas00/VigilaCampus/releases).
 
 ## Para desarrolladores
 
 `npm install`, `npm start` y `npm test`.
 
-En Linux los paquetes se generan con:
-- `npm run dist:linux` (AppImage y `.deb`; en Arch Linux hace falta `libxcrypt-compat` para que `fpm` genere el `.deb`, o puedes usar `npm run dist:linux:appimage` / `npm run dist:linux:deb` por separado).
-- Paquete nativo de Arch / Omarchy: `cd packaging/arch && makepkg -si` (o `PKGDEST=../../dist makepkg -f` para dejar el `.pkg.tar.zst` en `dist/` sin instalarlo).
+En Linux: `npm run dist:linux:appimage` (AppImage), `npm run dist:linux:deb` (`.deb`; en Arch requiere `libxcrypt-compat`), `npm run dist:linux` (ambos) o `cd packaging/arch && makepkg -si` (paquete de Arch/Omarchy).
 
 El de Windows se genera en dos pasos (no hace falta instalar NSIS: se usa la copia que descarga electron-builder):
 1. `npx electron-builder --win nsis --x64 --config.electronDist=node_modules/electron/dist`. Termina con un error porque intenta usar `build/installer.nsi` como script propio, pero deja preparada la carpeta `dist/win-unpacked`, que es lo que hace falta.
