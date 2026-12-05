@@ -1,7 +1,7 @@
 # Maintainer: Miguel Ángel Cortés Verdú
 
 pkgname=vigia-del-campus
-pkgver=1.9.2
+pkgver=1.10.0
 pkgrel=1
 pkgdesc="Avisa de novedades, notas y avisos en el Campus Virtual de la UCLM"
 arch=('x86_64')

@@ -3,15 +3,40 @@
 App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa de material nuevo, eliminado o renombrado, notas nuevas o cambiadas, avisos en los foros y entregas pendientes.
 No usa IA ni gasta tokens: funciona en local con tu propia sesión del campus, tanto en español como en inglés.
 
-## Instalar
+## Descargar e instalar
 
-Descarga la última versión en [Releases](https://github.com/Miguelas00/VigilaCampus/releases/latest):
+Todo está en la [última versión de Releases](https://github.com/Miguelas00/VigilaCampus/releases/latest), en "Assets". Elige según lo que uses:
 
-- **Windows:** ejecuta `Vigia-del-Campus-<versión>-win-x64-Instalador.exe`. Como no está firmada, pulsa "Más información" → "Ejecutar de todas formas" si aparece SmartScreen. Se instala solo para tu usuario y, al actualizar encima, conserva tu sesión, ajustes y asignaturas.
-- **Linux (AppImage):** descarga `Vigia-del-Campus-<versión>-linux-x86_64.AppImage`, dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ejecútala.
-- **Arch Linux / Omarchy:** instala `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` con `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (o compílalo desde [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) con `makepkg -si`).
+| Uso | Qué descargar |
+|---|---|
+| **Solo Windows** | `Vigia-del-Campus-<versión>-win-x64-Instalador.exe` |
+| **Solo Linux** | `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (cualquier distribución) o `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
+| **Windows y Linux en el mismo PC (arranque dual)** | Los dos: el instalador de Windows y el de Linux, y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
+
+### Solo Windows
+
+Ejecuta `Vigia-del-Campus-<versión>-win-x64-Instalador.exe`. Como no está firmada, si aparece "Windows protegió su PC" pulsa "Más información" → "Ejecutar de todas formas". Se instala solo para tu usuario, sin permisos de administrador. Para actualizar, instala la versión nueva encima: conservas tu sesión, tus ajustes y tus asignaturas.
+
+### Solo Linux
+
+- **AppImage (cualquier distribución):** dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ábrela.
+- **Arch Linux / Omarchy:** `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (o compílalo desde [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) con `makepkg -si`).
 - **Debian / Ubuntu (`.deb`):** genéralo desde el código con `npm run dist:linux:deb` e instálalo con `sudo apt install ./dist/Vigia-del-Campus-*.deb`.
-- **Notas Linux:** en Wayland/Hyprland usa Ozone nativo, `gnome-keyring` y arranque con `systemd --user` si la sesión la gestiona UWSM, como en Omarchy (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En Hyprland o Sway sin UWSM, para que arranque sola añade `exec-once = vigia-del-campus --hidden --al-encender` a tu configuración (con la AppImage, su ruta). En arranque dual con Windows, cada sistema guarda sesión y ajustes por separado.
+- Notas: en Wayland/Hyprland usa Ozone nativo, `gnome-keyring` y arranque con `systemd --user` si la sesión la gestiona UWSM, como en Omarchy (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En Hyprland o Sway sin UWSM, para que arranque sola añade `exec-once = vigia-del-campus --hidden --al-encender` a tu configuración (con la AppImage, su ruta).
+
+### Arranque dual: Windows y Linux sincronizados
+
+Si tienes Windows y Linux en el mismo PC, instala la app en los dos (como arriba) y haz que compartan lo ya visto. Si no, al cambiar de sistema la otra app no sabe lo que ya te avisó y te repite los avisos.
+
+1. **En Windows**, desactiva el "Inicio rápido" (Panel de control → Opciones de energía → "Elegir el comportamiento de los botones de inicio/apagado"). Con él activado, Linux solo puede leer la partición de Windows, no escribir.
+2. **En Linux**, monta la partición de Windows al arrancar (por ejemplo en `/mnt/windows`, con una línea en `/etc/fstab`).
+3. En la app de **Windows**: Ajustes → "Sincronizar con el otro sistema" → **Elegir carpeta…**, por ejemplo `C:\Users\<tú>\Documents\Vigia`.
+4. En la app de **Linux**: lo mismo, eligiendo **esa misma carpeta** vista desde Linux, por ejemplo `/mnt/windows/Users/<tú>/Documents/Vigia`.
+
+Desde entonces, cada app deja en esa carpeta el archivo `vigia-sync.json` y al arrancar recoge lo que dejó la otra:
+- Se comparten la foto del campus, las novedades, los recordatorios y resúmenes ya enviados, "Marcar como leído" y los ajustes (asignaturas, cada cuánto revisar, silencio, recordatorios, chat de Telegram y tema de ntfy).
+- No se comparten la sesión del campus ni el código del bot de Telegram, porque cada sistema los cifra con su propia clave: inicia sesión y pega el código del bot una vez en cada sistema.
+- En Ajustes verás cuándo se guardó por última vez y si se recogió lo del otro sistema. Si algo falla (por ejemplo, la partición no está montada o es de solo lectura), sale ahí en rojo.
 
 ## Primeros pasos
 
@@ -28,6 +53,7 @@ Descarga la última versión en [Releases](https://github.com/Miguelas00/VigilaC
 - **Horario de silencio y control de salud:** silencia los avisos al móvil en las horas que elijas (envía lo acumulado al terminar) y te avisa si lleva 3 horas sin poder revisar el campus.
 - **Segundo plano y arranque automático:** al cerrar la ventana sigue vigilando desde la bandeja del sistema y puede arrancar oculta al encender el equipo.
 - **Interfaz personalizable:** tema claro, oscuro o automático y paneles movibles y redimensionables.
+- **Windows y Linux en el mismo PC:** con arranque dual, las dos apps pueden compartir lo ya avisado y los ajustes ([cómo](#arranque-dual-windows-y-linux-sincronizados)).
 
 ## Privacidad
 

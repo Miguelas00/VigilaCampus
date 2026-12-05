@@ -73,6 +73,25 @@ function render(s) {
     : (c.hasTgToken ? 'Falta detectar tu chat.' : '');
   $('weeklySummary').checked = c.weeklySummary !== false;
   $('autostart').checked = c.openAtLogin;
+  renderSync(s);
+}
+
+// Sincronización con Windows/Linux en el mismo PC: carpeta elegida, última escritura y si hubo algún problema
+function renderSync(s) {
+  const dir = s.config.syncDir;
+  $('syncChoose').textContent = dir ? 'Cambiar carpeta…' : 'Elegir carpeta…';
+  $('syncClear').hidden = !dir;
+  const st = $('syncStatus');
+  st.className = 'hint' + (dir && s.syncError ? ' error' : '');
+  if (!dir) {
+    st.textContent = 'Si también tienes la app en el otro sistema de este PC, elige en los dos una misma carpeta que vean ambos '
+      + '(por ejemplo, en la partición de Windows): así comparten lo ya avisado y no repiten avisos al cambiar de sistema.';
+  } else if (s.syncError) {
+    st.textContent = `${dir}: ${s.syncError}`;
+  } else {
+    st.textContent = `Carpeta: ${dir}.` + (s.syncAt ? ` Guardado a las ${hhmm(s.syncAt)}.` : '')
+      + (s.syncFrom ? ` Recogido lo que dejó ${s.syncFrom}.` : '');
+  }
 }
 
 // Cursos académicos plegados o desplegados a mano: se recuerda en este ordenador
@@ -367,6 +386,8 @@ $('remind1').addEventListener('change', saveReminders);
 $('remind2').addEventListener('change', saveReminders);
 $('topic').addEventListener('change', e => window.vigia.saveConfig({ ntfyTopic: e.target.value }).then(render));
 $('weeklySummary').addEventListener('change', e => window.vigia.saveConfig({ weeklySummary: e.target.checked }).then(render));
+$('syncChoose').addEventListener('click', () => window.vigia.chooseSyncDir().then(render));
+$('syncClear').addEventListener('click', () => window.vigia.clearSyncDir().then(render));
 $('autostart').addEventListener('change', e => window.vigia.saveConfig({ openAtLogin: e.target.checked }).then(render));
 $('newTopic').addEventListener('click', async () => {
   const topic = await window.vigia.newTopic();

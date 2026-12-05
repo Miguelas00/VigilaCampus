@@ -339,6 +339,7 @@ input[type=text]:focus, input[type=password]:focus, select:focus { background: v
 }
 .steps { margin: 0; padding-left: 18px; }
 .ok { color: var(--sys-green); }
+.hint.error { color: var(--sys-red); }
 a { color: var(--tint); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 

@@ -15,5 +15,7 @@ contextBridge.exposeInMainWorld('vigia', {
   openUpdate: () => ipcRenderer.invoke('open-update'),
   tgDetect: () => ipcRenderer.invoke('tg-detect'),
   saveConfig: cfg => ipcRenderer.invoke('save-config', cfg),
+  chooseSyncDir: () => ipcRenderer.invoke('choose-sync-dir'),
+  clearSyncDir: () => ipcRenderer.invoke('clear-sync-dir'),
   onState: cb => ipcRenderer.on('state', (_e, s) => cb(s)),
 });

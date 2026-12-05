@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, nativeTheme, shell, session, safeStorage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, powerMonitor, net, nativeImage, nativeTheme, shell, session, safeStorage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -7,6 +7,7 @@ const { DESKTOP_ID, linuxChromiumSwitches, applyLinuxAutostart, shouldShowOnSeco
 const { discoverCourses, scrapeCourses, upcomingEvents } = require('./scraper');
 const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./diff');
 const { parseVersion, isNewer } = require('./update');
+const { SYNC_FILE, validSync, syncPayload, syncFile, mergeSync } = require('./sync');
 const { isQuiet } = require('./quiet');
 const { addAwake, isStale, staleLimit, addLog } = require('./health');
 const { courseView } = require('./curso');
@@ -67,6 +68,7 @@ let state = {
     quietFrom: null, quietTo: 8, // horario de silencio en el móvil (null = sin silencio)
     reminders: DEFAULT_REMINDERS.slice(), // horas antes de cada entrega (hasta 2 avisos; vacío = desactivados)
     weeklySummary: true, // resumen semanal de entregas el domingo por la tarde
+    syncDir: '', // carpeta compartida con el otro sistema en arranque dual (src/sync.js); vacío = sin sincronizar
   },
   knownCourses: [], snapshot: null, history: [],
   lastCheck: null, lastError: null, needsLogin: false, running: false,
@@ -100,6 +102,7 @@ function toDisk() {
 // Si no se puede escribir (por ejemplo, el antivirus tiene el archivo abierto justo al arrancar), se apunta y se
 // sigue: antes el error cortaba check() con running en true y la app ya no volvía a revisar.
 function save() {
+  exportSync(); // antes que estado.json, para que guarde el número de revisión escrito
   try {
     fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
     // Primero a un archivo temporal y luego se renombra: si el equipo se apaga a mitad, estado.json sigue entero
@@ -108,6 +111,56 @@ function save() {
   } catch (e) { logEvent('No se pudo guardar el estado: ' + e.message); }
   if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state', publicState());
 }
+// ---------- Sincronización con el otro sistema (arranque dual; src/sync.js) ----------
+// Hasta leer el archivo al arrancar no se escribe: se pisaría lo que dejó el otro sistema.
+let syncReady = false;
+let syncAdopt = true; // hasta la primera revisión de esta sesión, una foto del otro sistema es más reciente que la nuestra
+let lastSyncJson = null; // lo último escrito, para no reescribir el archivo si nada ha cambiado
+const syncPath = () => (state.config.syncDir ? path.join(state.config.syncDir, SYNC_FILE) : null);
+const OS_NAME = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' };
+function importSync(adopt = syncAdopt) {
+  syncReady = true;
+  const f = syncPath();
+  if (!f) return false;
+  let data;
+  try { data = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {
+    if (e.code === 'ENOENT') return false; // todavía no lo ha escrito nadie (o la carpeta aún no está montada)
+    state.syncError = 'No se pudo leer el archivo de sincronización: ' + e.message;
+    logEvent(state.syncError);
+    return false;
+  }
+  if (!validSync(data)) {
+    state.syncError = 'El archivo de sincronización no es válido: se sustituirá por el de este sistema.';
+    logEvent(state.syncError);
+    return false;
+  }
+  if (data.rev <= (state.syncRev || 0)) return false; // lo escribió esta app: no hay nada nuevo
+  Object.assign(state, mergeSync(state, data, { adopt }));
+  state.syncRev = data.rev;
+  state.syncFrom = OS_NAME[data.os] || String(data.os).slice(0, 20);
+  logEvent(`Sincronizado con ${state.syncFrom} (revisión ${data.rev}${adopt ? '' : ', solo historial y avisos'})`);
+  return true;
+}
+function exportSync() {
+  const f = syncPath();
+  if (!f || !syncReady) return;
+  const json = JSON.stringify(syncPayload(state));
+  if (json === lastSyncJson) return;
+  // Si el otro sistema escribió después de lo último que vimos (no se pudo leer al arrancar), primero se junta
+  if (importSync()) return exportSync();
+  try {
+    const rev = (state.syncRev || 0) + 1;
+    fs.writeFileSync(f + '.tmp', JSON.stringify(syncFile(state, rev, process.platform)), { mode: 0o600 });
+    fs.renameSync(f + '.tmp', f);
+    Object.assign(state, { syncRev: rev, syncAt: new Date().toISOString(), syncError: null });
+    lastSyncJson = json;
+  } catch (e) {
+    const msg = 'No se pudo escribir el archivo de sincronización: ' + e.message;
+    if (state.syncError !== msg) logEvent(msg);
+    state.syncError = msg;
+  }
+}
+
 // "Mi curso": horario, fechas y evaluación de cada asignatura, en curso.json junto al estado. No lo escribe la app:
 // se prepara a mano a partir de las planificaciones y presentaciones de los profesores. Se relee si cambia.
 const COURSE_FILE = path.join(app.getPath('userData'), 'curso.json');
@@ -623,6 +676,7 @@ function sinceText(iso) {
 }
 
 async function check(manual = false) {
+  syncAdopt = false;
   if (state.running) return;
   state.running = true; state.lastError = null; runningSince = Date.now(); save();
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
@@ -870,6 +924,28 @@ ipcMain.handle('tg-detect', async () => {
     return { state: publicState() };
   } catch (e) { return { error: 'No se pudo comprobar el bot: ' + e.message }; }
 });
+// Carpeta compartida con el otro sistema (arranque dual). Al elegirla se recoge lo que haya dejado el otro.
+ipcMain.handle('choose-sync-dir', async () => {
+  const r = await dialog.showOpenDialog(mainWin && !mainWin.isDestroyed() ? mainWin : undefined, {
+    title: 'Carpeta que ven Windows y Linux', properties: ['openDirectory', 'createDirectory'],
+  });
+  if (r.canceled || !r.filePaths[0]) return publicState();
+  const interval = state.config.intervalMin;
+  Object.assign(state, { syncError: null, syncAt: null, syncFrom: null });
+  state.config.syncDir = r.filePaths[0];
+  lastSyncJson = null;
+  importSync(true);
+  if (state.config.intervalMin !== interval) scheduleNext();
+  save();
+  return publicState();
+});
+ipcMain.handle('clear-sync-dir', () => {
+  state.config.syncDir = '';
+  Object.assign(state, { syncError: null, syncAt: null, syncFrom: null });
+  save();
+  return publicState();
+});
+
 ipcMain.handle('save-config', (_e, cfg) => {
   if (!cfg || typeof cfg !== 'object') return publicState();
   const c = state.config;
@@ -908,6 +984,7 @@ ipcMain.handle('save-config', (_e, cfg) => {
     c.reminders = valid.sort((a, b) => b - a).slice(0, 2);
   }
   if (typeof cfg.weeklySummary === 'boolean') c.weeklySummary = cfg.weeklySummary;
+  syncAdopt = false; // ajustes cambiados aquí: no los pisa un archivo que llegue tarde
   save();
   flushPending(); // si se quita o acorta el silencio, lo guardado se envía ya
   return publicState();
@@ -951,6 +1028,7 @@ app.whenReady().then(() => {
     }
     delete state.config.tgTokenEnc;
   }
+  importSync(); // lo que dejó el otro sistema (arranque dual), antes de la primera revisión
   // Las páginas del campus y del SSO no necesitan cámara, micrófono, ubicación ni descargas: se deniega todo
   const ses = session.fromPartition(PARTITION);
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
