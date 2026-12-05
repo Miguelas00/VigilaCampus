@@ -11,7 +11,7 @@ Descarga la última versión en [Releases](https://github.com/Miguelas00/VigilaC
 - **Linux (AppImage):** descarga `Vigia-del-Campus-<versión>-linux-x86_64.AppImage`, dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ejecútala.
 - **Arch Linux / Omarchy:** instala `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` con `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (o compílalo desde [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) con `makepkg -si`).
 - **Debian / Ubuntu (`.deb`):** genéralo desde el código con `npm run dist:linux:deb` e instálalo con `sudo apt install ./dist/Vigia-del-Campus-*.deb`.
-- **Notas Linux:** en Wayland/Hyprland usa Ozone nativo, `gnome-keyring` y arranque con `systemd --user` (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En arranque dual con Windows, cada sistema guarda sesión y ajustes por separado.
+- **Notas Linux:** en Wayland/Hyprland usa Ozone nativo, `gnome-keyring` y arranque con `systemd --user` si la sesión la gestiona UWSM, como en Omarchy (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En Hyprland o Sway sin UWSM, para que arranque sola añade `exec-once = vigia-del-campus --hidden --al-encender` a tu configuración (con la AppImage, su ruta). En arranque dual con Windows, cada sistema guarda sesión y ajustes por separado.
 
 ## Primeros pasos
 
@@ -32,7 +32,8 @@ Descarga la última versión en [Releases](https://github.com/Miguelas00/VigilaC
 ## Privacidad
 
 - Tu sesión, ajustes e historial se guardan solo en tu ordenador (`%APPDATA%\Vigía del Campus` en Windows, `~/.config/Vigía del Campus` en Linux) y se conservan al desinstalar.
-- El código del bot de Telegram se guarda cifrado en el llavero del sistema (DPAPI en Windows, `gnome-keyring`/`libsecret` en Linux). En ntfy los avisos pasan por el servidor público `ntfy.sh`.
+- El código del bot de Telegram se guarda cifrado con el sistema (DPAPI en Windows, `gnome-keyring`/`libsecret` en Linux; en Linux sin llavero se guarda sin cifrar). No lo compartas: con él se puede escribir como tu bot.
+- En ntfy los avisos pasan por el servidor público `ntfy.sh` y cualquiera que conozca el nombre del tema podría leerlos. **Crear tema** genera uno aleatorio difícil de adivinar: no lo compartas.
 - Fuera del campus y de Telegram/ntfy (si los activas), solo se conecta a GitHub y a Planea (UCLM) para leer datos públicos.
 
 ## Para desarrolladores

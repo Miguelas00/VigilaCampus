@@ -16,6 +16,19 @@ const {
   linuxUserDataPaths,
 } = require('../src/linux');
 
+// systemctl --user simulado: apunta las llamadas y, como el de verdad, "enable" crea el enlace del .wants
+// y "disable" lo quita. sessionActive = false imita un Hyprland sin UWSM (graphical-session.target inactivo).
+function fakeSystemctl(calls, configHome, { sessionActive = true } = {}) {
+  const link = path.join(configHome, 'systemd', 'user', 'graphical-session.target.wants', 'vigia-del-campus.service');
+  return args => {
+    calls.push(args);
+    if (args[1] === 'is-active' && !sessionActive) throw new Error('inactive');
+    if (args[1] === 'enable') { fs.mkdirSync(path.dirname(link), { recursive: true }); fs.writeFileSync(link, ''); }
+    if (args[1] === 'disable') fs.rmSync(link, { force: true });
+  };
+}
+const IS_ACTIVE = ['--user', 'is-active', '--quiet', 'graphical-session.target'];
+
 test('detectLinuxEnv identifica Wayland + Hyprland (Omarchy)', () => {
   const info = detectLinuxEnv({
     XDG_SESSION_TYPE: 'wayland',
@@ -158,15 +171,22 @@ test('applyLinuxAutostart usa systemd --user en Hyprland y cae a XDG si systemct
       exe: '/usr/bin/vigia-del-campus',
       home: tmp,
       env,
-      runSystemctl: args => { calls.push(args); },
+      runSystemctl: fakeSystemctl(calls, tmp),
     });
     assert.strictEqual(res.systemdUsed, true);
     assert.strictEqual(fs.existsSync(res.serviceFile), true);
     assert.strictEqual(fs.existsSync(res.desktopFile), false);
     assert.deepStrictEqual(calls, [
+      IS_ACTIVE,
       ['--user', 'daemon-reload'],
       ['--user', 'enable', 'vigia-del-campus.service'],
     ]);
+
+    // En los siguientes arranques, con el servicio igual y habilitado, no se llama a systemctl
+    calls.length = 0;
+    const again = applyLinuxAutostart({ enabled: true, exe: '/usr/bin/vigia-del-campus', home: tmp, env, runSystemctl: fakeSystemctl(calls, tmp) });
+    assert.strictEqual(again.systemdUsed, true);
+    assert.deepStrictEqual(calls, []);
 
     // Al desactivar: deshabilita y borra el servicio
     calls.length = 0;
@@ -175,7 +195,7 @@ test('applyLinuxAutostart usa systemd --user en Hyprland y cae a XDG si systemct
       exe: '/usr/bin/vigia-del-campus',
       home: tmp,
       env,
-      runSystemctl: args => { calls.push(args); },
+      runSystemctl: fakeSystemctl(calls, tmp),
     });
     assert.strictEqual(fs.existsSync(res.serviceFile), false);
     assert.deepStrictEqual(calls, [
@@ -194,6 +214,26 @@ test('applyLinuxAutostart usa systemd --user en Hyprland y cae a XDG si systemct
     assert.strictEqual(fallback.systemdUsed, false);
     assert.strictEqual(fs.existsSync(fallback.desktopFile), true);
     assert.strictEqual(fs.existsSync(fallback.serviceFile), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('applyLinuxAutostart en Hyprland sin UWSM (graphical-session.target inactivo) usa XDG y explica cómo añadirlo', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vigia-nouwsm-'));
+  try {
+    const calls = [], logs = [];
+    const env = { XDG_CONFIG_HOME: tmp, XDG_CURRENT_DESKTOP: 'Hyprland', WAYLAND_DISPLAY: 'wayland-1' };
+    const res = applyLinuxAutostart({
+      enabled: true, exe: '/usr/bin/vigia-del-campus', home: tmp, env,
+      runSystemctl: fakeSystemctl(calls, tmp, { sessionActive: false }), log: m => logs.push(m),
+    });
+    assert.strictEqual(res.systemdUsed, false);
+    assert.strictEqual(fs.existsSync(res.desktopFile), true);
+    assert.strictEqual(fs.existsSync(res.serviceFile), false);
+    assert.deepStrictEqual(calls, [IS_ACTIVE]); // ni daemon-reload ni enable
+    assert.strictEqual(logs.length, 1);
+    assert.ok(logs[0].includes('exec-once = /usr/bin/vigia-del-campus --hidden --al-encender'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -245,7 +285,7 @@ test('applyLinuxAutostart limpia servicio systemd previo al cambiar a escritorio
       exe: '/home/ana/App Images/Vigia del Campus.AppImage',
       home: tmp,
       env: hypr,
-      runSystemctl: args => { calls.push(args); },
+      runSystemctl: fakeSystemctl(calls, tmp),
     });
     assert.strictEqual(r1.systemdUsed, true);
     assert.ok(fs.readFileSync(r1.serviceFile, 'utf8').includes('ExecStart="/home/ana/App Images/Vigia del Campus.AppImage" --hidden --al-encender'));

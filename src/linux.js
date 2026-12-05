@@ -154,6 +154,8 @@ function autostartPaths(home, env = process.env) {
     configHome,
     desktopFile: path.join(configHome, 'autostart', DESKTOP_ID),
     serviceFile: path.join(configHome, 'systemd', 'user', SERVICE_NAME),
+    // Lo crea "systemctl --user enable" (WantedBy=graphical-session.target): indica que el servicio está habilitado
+    wantsLink: path.join(configHome, 'systemd', 'user', 'graphical-session.target.wants', SERVICE_NAME),
   };
 }
 
@@ -163,7 +165,12 @@ function defaultRunSystemctl(args) {
 
 // Configura o desactiva el arranque automático en Linux:
 // - En GNOME/KDE/XFCE usa ~/.config/autostart/vigia-del-campus.desktop.
-// - En Hyprland/Sway/wlroots usa systemd --user (graphical-session.target) y solo cae a .desktop si systemctl falla.
+// - En Hyprland/Sway/wlroots usa systemd --user (graphical-session.target) si esa sesión está activa, que es lo que
+//   pasa con un gestor de sesión como UWSM (Omarchy). En un Hyprland o Sway lanzado a secas graphical-session.target
+//   no se activa nunca y el servicio no arrancaría: entonces usa .desktop y deja en el registro cómo añadirlo a mano.
+//   También cae a .desktop si systemctl falla.
+// - Se llama en cada arranque (applyOpenAtLogin): si el servicio ya está instalado y habilitado igual, no se toca
+//   (systemctl es síncrono y bloquearía el arranque hasta 5 s por llamada).
 // - Al desactivar limpia ambos sitios para no dejar restos al cambiar de escritorio.
 function applyLinuxAutostart({
   enabled,
@@ -198,17 +205,34 @@ function applyLinuxAutostart({
   }
 
   if (info.prefersSystemdAutostart) {
-    try {
-      fsImpl.mkdirSync(path.dirname(paths.serviceFile), { recursive: true });
-      fsImpl.writeFileSync(paths.serviceFile, serviceContent, { mode: 0o644 });
-      runSystemctl(['--user', 'daemon-reload']);
-      runSystemctl(['--user', 'enable', SERVICE_NAME]);
-      // Evita doble arranque si el compositor (p. ej. UWSM) también procesa ~/.config/autostart
+    const readOrNull = f => { try { return fsImpl.readFileSync(f, 'utf8'); } catch { return null; } };
+    if (readOrNull(paths.serviceFile) === serviceContent && fsImpl.existsSync(paths.wantsLink)) {
       fsImpl.rmSync(paths.desktopFile, { force: true });
       return { ...paths, systemdUsed: true };
-    } catch (e) {
-      fsImpl.rmSync(paths.serviceFile, { force: true });
-      if (typeof log === 'function') log('No se pudo activar el servicio systemd de usuario, se usa XDG autostart: ' + e.message);
+    }
+    let sessionActive = false;
+    try {
+      runSystemctl(['--user', 'is-active', '--quiet', 'graphical-session.target']);
+      sessionActive = true;
+    } catch {
+      if (typeof log === 'function') {
+        log('graphical-session.target no está activo (¿Hyprland/Sway sin UWSM?): se usa ~/.config/autostart. '
+          + 'Si tu escritorio no lo procesa, añade a su configuración: exec-once = ' + [exe, ...args].join(' '));
+      }
+    }
+    if (sessionActive) {
+      try {
+        fsImpl.mkdirSync(path.dirname(paths.serviceFile), { recursive: true });
+        fsImpl.writeFileSync(paths.serviceFile, serviceContent, { mode: 0o644 });
+        runSystemctl(['--user', 'daemon-reload']);
+        runSystemctl(['--user', 'enable', SERVICE_NAME]);
+        // Evita doble arranque si el compositor (p. ej. UWSM) también procesa ~/.config/autostart
+        fsImpl.rmSync(paths.desktopFile, { force: true });
+        return { ...paths, systemdUsed: true };
+      } catch (e) {
+        fsImpl.rmSync(paths.serviceFile, { force: true });
+        if (typeof log === 'function') log('No se pudo activar el servicio systemd de usuario, se usa XDG autostart: ' + e.message);
+      }
     }
   }
 
