@@ -60,6 +60,37 @@ test('mergeSync no adopta un chat de Telegram si este sistema no tiene el códig
   assert.strictEqual(m.config.tgChatName, '');
 });
 
+test('mergeSync conserva el chat de Telegram en ping-pong Linux -> Windows (sin token) -> Linux y adopta chats nuevos con token', () => {
+  // Linux tiene bot y chat configurados; exporta vigia-sync.json
+  const linux = local();
+  linux.config.tgChatId = '55';
+  linux.config.tgChatName = 'Miguel Ángel';
+  const fromLinux = syncFile(linux, 1, 'linux');
+
+  // Windows aún no tiene tgToken: importa sin adoptar tgChatId y vuelve a exportar
+  const win = local();
+  win.config.tgToken = '';
+  win.config.tgChatId = '';
+  win.config.tgChatName = '';
+  const winMerged = { ...win, ...mergeSync(win, fromLinux) };
+  assert.strictEqual(winMerged.config.tgChatId, '');
+  assert.strictEqual(winMerged.config.tgChatName, '');
+  const fromWin = syncFile(winMerged, 2, 'win32');
+
+  // Al volver a Linux, el tgChatId vacío de Windows no borra el chat de Linux
+  const backOnLinux = mergeSync(linux, fromWin);
+  assert.strictEqual(backOnLinux.config.tgChatId, '55');
+  assert.strictEqual(backOnLinux.config.tgChatName, 'Miguel Ángel');
+
+  // Si el otro sistema sí trae un tgChatId no vacío y este tiene tgToken, se adopta normalmente
+  const updated = local();
+  updated.config.tgChatId = '99';
+  updated.config.tgChatName = 'Otro chat';
+  const adopted = mergeSync(linux, syncFile(updated, 3, 'win32'));
+  assert.strictEqual(adopted.config.tgChatId, '99');
+  assert.strictEqual(adopted.config.tgChatName, 'Otro chat');
+});
+
 test('mergeSync con adopt false (ya revisó en esta sesión) se queda su foto y sus ajustes y solo junta las listas', () => {
   const other = local();
   other.snapshot = {};

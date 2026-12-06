@@ -64,8 +64,16 @@ function mergeSync(state, file, { adopt = true } = {}) {
   for (const [id, kinds] of Object.entries(file.reminded)) reminded[id] = [...new Set([...(reminded[id] || []), ...kinds])];
   const dates = { history, reminded, lastWeekly: later(state.lastWeekly, file.lastWeekly), seenAt: later(state.seenAt, file.seenAt) };
   if (!adopt) return dates;
-  const config = { ...state.config, ...sharedConfig(file.config) };
-  if (config.tgChatId !== state.config.tgChatId && !state.config.tgToken) { config.tgChatId = ''; config.tgChatName = ''; }
+  const shared = sharedConfig(file.config);
+  const config = { ...state.config, ...shared };
+  // Si el otro sistema aún no tiene el bot configurado, su archivo trae tgChatId vacío: no borra el de este sistema
+  if (!shared.tgChatId && state.config.tgToken && state.config.tgChatId) {
+    config.tgChatId = state.config.tgChatId;
+    config.tgChatName = state.config.tgChatName;
+  } else if (config.tgChatId !== state.config.tgChatId && !state.config.tgToken) {
+    config.tgChatId = '';
+    config.tgChatName = '';
+  }
   return { ...dates, config, knownCourses: file.knownCourses, snapshot: file.snapshot };
 }
 
