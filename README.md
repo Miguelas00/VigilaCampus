@@ -1,79 +1,77 @@
-# Vigía del Campus (VigilaCampus)
+# Vigía del Campus
 
-🇬🇧 **English** · 🇪🇸 [Español](README.es.md)
+🇪🇸 **Español** · 🇬🇧 [English](README.en.md)
 
-Desktop app for Windows and Linux that keeps an eye on the UCLM Virtual Campus and notifies you about new, removed or renamed course material, new or updated grades, forum announcements and upcoming deadlines.
-It uses no AI and spends no tokens: it runs locally with your own campus session, whether your campus is set to Spanish or English.
+App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa de material nuevo, eliminado o renombrado, notas nuevas o cambiadas, avisos en los foros y entregas pendientes.
+No usa IA ni gasta tokens: funciona en local con tu propia sesión del campus, tanto en español como en inglés.
 
-> **Note:** the app's interface is in Spanish. Below, button and menu names are given as they appear in the app, with an English translation next to them.
+## Descargar e instalar
 
-## Download and install
+Todo está en la [última versión de Releases](https://github.com/Miguelas00/VigilaCampus/releases/latest), en "Assets". Elige según lo que uses:
 
-Everything is in the [latest release](https://github.com/Miguelas00/VigilaCampus/releases/latest), under "Assets". Pick what you need:
-
-| Use | What to download |
+| Uso | Qué descargar |
 |---|---|
-| **Windows only** | `Vigia-del-Campus-<version>-win-x64-Instalador.exe` |
-| **Linux only** | `Vigia-del-Campus-<version>-linux-x86_64.AppImage` (any distribution) or `vigia-del-campus-<version>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
-| **Windows and Linux on the same PC (dual boot)** | Both: the Windows installer and the Linux one, then [keep them in sync](#dual-boot-windows-and-linux-in-sync) |
+| **Solo Windows** | `Vigia-del-Campus-<versión>-win-x64-Instalador.exe` |
+| **Solo Linux** | `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (cualquier distribución) o `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
+| **Windows y Linux en el mismo PC (arranque dual)** | Los dos: el instalador de Windows y el de Linux, y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
 
-### Windows only
+### Solo Windows
 
-Run `Vigia-del-Campus-<version>-win-x64-Instalador.exe`. The app is not signed, so if you see "Windows protected your PC", click "More info" → "Run anyway". It installs for your user only, without administrator rights. To update, install the new version on top: your session, settings and courses are kept.
+Ejecuta `Vigia-del-Campus-<versión>-win-x64-Instalador.exe`. Como no está firmada, si aparece "Windows protegió su PC" pulsa "Más información" → "Ejecutar de todas formas". Se instala solo para tu usuario, sin permisos de administrador. Para actualizar, instala la versión nueva encima: conservas tu sesión, tus ajustes y tus asignaturas.
 
-### Linux only
+### Solo Linux
 
-- **AppImage (any distribution):** make it executable (`chmod +x Vigia-del-Campus-*.AppImage`) and open it.
-- **Arch Linux / Omarchy:** `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (or build it from [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) with `makepkg -si`).
-- **Debian / Ubuntu (`.deb`):** build it from source with `npm run dist:linux:deb` and install it with `sudo apt install ./dist/Vigia-del-Campus-*.deb`.
-- Notes: on Wayland/Hyprland it uses native Ozone, `gnome-keyring`, and starts with `systemd --user` when the session is managed by UWSM, as in Omarchy (on GNOME/KDE/XFCE it uses `~/.config/autostart`; GNOME needs the "AppIndicator" extension for the tray icon). On Hyprland or Sway without UWSM, to make it start on login add `exec-once = vigia-del-campus --hidden --al-encender` to your config (with the AppImage, use its path).
+- **AppImage (cualquier distribución):** dale permiso de ejecución (`chmod +x Vigia-del-Campus-*.AppImage`) y ábrela.
+- **Arch Linux / Omarchy:** `sudo pacman -U ./vigia-del-campus-*.pkg.tar.zst` (o compílalo desde [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) con `makepkg -si`).
+- **Debian / Ubuntu (`.deb`):** genéralo desde el código con `npm run dist:linux:deb` e instálalo con `sudo apt install ./dist/Vigia-del-Campus-*.deb`.
+- Notas: en Wayland/Hyprland usa Ozone nativo, `gnome-keyring` y arranque con `systemd --user` si la sesión la gestiona UWSM, como en Omarchy (en GNOME/KDE/XFCE usa `~/.config/autostart`; en GNOME hace falta la extensión "AppIndicator" para la bandeja). En Hyprland o Sway sin UWSM, para que arranque sola añade `exec-once = vigia-del-campus --hidden --al-encender` a tu configuración (con la AppImage, su ruta).
 
-### Dual boot: Windows and Linux in sync
+### Arranque dual: Windows y Linux sincronizados
 
-If you have Windows and Linux on the same PC, install the app on both (as above) and let them share what they have already seen. Otherwise, when you switch systems the other app doesn't know what it already told you and repeats the notifications.
+Si tienes Windows y Linux en el mismo PC, instala la app en los dos (como arriba) y haz que compartan lo ya visto. Si no, al cambiar de sistema la otra app no sabe lo que ya te avisó y te repite los avisos.
 
-1. **On Windows**, turn off "Fast startup" (Control Panel → Power Options → "Choose what the power buttons do"). With it on, Linux can only read the Windows partition, not write to it.
-2. **On Linux**, mount the Windows partition at boot (for example at `/mnt/windows`, with a line in `/etc/fstab`).
-3. In the **Windows** app: Settings → "Sincronizar con el otro sistema" (*Sync with the other system*) → **Elegir carpeta…** (*Choose folder…*), for example `C:\Users\<you>\Documents\Vigia`.
-4. In the **Linux** app: the same, choosing **that same folder** as seen from Linux, for example `/mnt/windows/Users/<you>/Documents/Vigia`.
+1. **En Windows**, desactiva el "Inicio rápido" (Panel de control → Opciones de energía → "Elegir el comportamiento de los botones de inicio/apagado"). Con él activado, Linux solo puede leer la partición de Windows, no escribir.
+2. **En Linux**, monta la partición de Windows al arrancar (por ejemplo en `/mnt/windows`, con una línea en `/etc/fstab`).
+3. En la app de **Windows**: Ajustes → "Sincronizar con el otro sistema" → **Elegir carpeta…**, por ejemplo `C:\Users\<tú>\Documents\Vigia`.
+4. En la app de **Linux**: lo mismo, eligiendo **esa misma carpeta** vista desde Linux, por ejemplo `/mnt/windows/Users/<tú>/Documents/Vigia`.
 
-From then on, each app writes a `vigia-sync.json` file to that folder and, on startup, picks up what the other one left:
-- Shared: the campus snapshot, updates, reminders and summaries already sent, "Marcar como leído" (*Mark as read*) and settings (courses, check interval, quiet hours, reminders, Telegram chat and ntfy topic).
-- Not shared: the campus session and the Telegram bot token, because each system encrypts them with its own key. Log in and paste the bot token once on each system.
-- Settings shows when it was last saved and whether the other system's data was picked up. If something goes wrong (for example, the partition is not mounted or is read-only), it shows up there in red.
+Desde entonces, cada app deja en esa carpeta el archivo `vigia-sync.json` y al arrancar recoge lo que dejó la otra:
+- Se comparten la foto del campus, las novedades, los recordatorios y resúmenes ya enviados, "Marcar como leído" y los ajustes (asignaturas, cada cuánto revisar, silencio, recordatorios, chat de Telegram y tema de ntfy).
+- No se comparten la sesión del campus ni el código del bot de Telegram, porque cada sistema los cifra con su propia clave: inicia sesión y pega el código del bot una vez en cada sistema.
+- En Ajustes verás cuándo se guardó por última vez y si se recogió lo del otro sistema. Si algo falla (por ejemplo, la partición no está montada o es de solo lectura), sale ahí en rojo.
 
-## Getting started
+## Primeros pasos
 
-1. Open the app, click **Iniciar sesión** (*Log in*) and sign in with your UCLM account (the app never sees or stores your password).
-2. Tick your courses in **Asignaturas vigiladas** (*Watched courses*). The first check saves the reference snapshot.
-3. **Telegram (recommended):** open **@BotFather**, create a bot with `/newbot`, paste its token in Settings (gear icon, top right), send "hola" to your bot and click **Detectar mi chat** (*Detect my chat*) → **Enviar prueba al móvil** (*Send test to phone*).
-4. **ntfy (optional):** install the ntfy app, click **Crear tema** (*Create topic*) in Settings and subscribe to that topic on your phone.
+1. Abre la app, pulsa **Iniciar sesión** y entra con tu cuenta de la UCLM (la app nunca ve ni guarda tu contraseña).
+2. Marca tus asignaturas en **Asignaturas vigiladas** (la primera revisión guarda la foto de referencia).
+3. **Telegram (recomendado):** abre **@BotFather**, crea un bot con `/newbot`, pega el código en Ajustes (tuerca arriba a la derecha), escribe "hola" a tu bot y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
+4. **ntfy (opcional):** instala la app ntfy, pulsa **Crear tema** en Ajustes y suscríbete a ese tema en el móvil.
 
-## Main features
+## Funciones principales
 
-- **Automatic checks:** checks the campus every hour (configurable), including collapsed sections and scheduled material, with a direct link to each update and a preview in forum notifications.
-- **Deadlines and weekly summary:** reminds you before every pending assignment or quiz (by default 1 day and 2 hours before, configurable; it also catches assignments whose date is only in the title or description) and sends a weekly summary on Sundays.
-- **"Mi curso" (*My course*, GITT Cuenca):** downloads the School's course guides and schedule every day ([`datos/gitt-cuenca-2026-27.json`](datos/gitt-cuenca-2026-27.json); how to update it in [`datos/README.md`](datos/README.md)). You can add your own data in a `curso.json` file (format in [`src/curso.js`](src/curso.js)) inside the data folder.
-- **Quiet hours and health check:** mutes phone notifications during the hours you choose (sending what piled up when they end) and warns you if it hasn't been able to check the campus for 1 h 15 min.
-- **Telegram commands:** message your bot `/revisar` (or `/revisar redes`), `/entregas`, `/notas`, `/horario`, `/estado` and `/ayuda` to query or trigger a check from your phone.
-- **Background and autostart:** when you close the window it keeps watching from the system tray, and it can start hidden when you turn on your computer.
-- **Customisable interface:** light, dark or automatic theme, and panels you can move and resize.
-- **Windows and Linux on the same PC:** with dual boot, both apps can share what they already notified and their settings ([how](#dual-boot-windows-and-linux-in-sync)).
+- **Revisiones automáticas:** comprueba el campus cada hora (configurable), también en temas plegados y material programado, con enlace directo a cada novedad y vista previa en los avisos de foros.
+- **Entregas y resumen semanal:** avisa antes de cada tarea o cuestionario pendiente (por defecto 1 día y 2 horas antes, configurables; incluye tareas con fecha en el título o descripción) y envía un resumen semanal los domingos.
+- **"Mi curso" (GITT Cuenca):** descarga cada día las guías docentes y la planificación de la Escuela ([`datos/gitt-cuenca-2026-27.json`](datos/gitt-cuenca-2026-27.json); cómo actualizarla en [`datos/README.md`](datos/README.md)). Puedes añadir tus propios datos en un `curso.json` (formato en [`src/curso.js`](src/curso.js)) dentro de la carpeta de datos.
+- **Horario de silencio y control de salud:** silencia los avisos al móvil en las horas que elijas (envía lo acumulado al terminar) y te avisa si lleva 1 h 15 min sin poder revisar el campus.
+- **Comandos por Telegram:** puedes escribir a tu bot `/revisar` (o `/revisar redes`), `/entregas`, `/notas`, `/horario`, `/estado` y `/ayuda` para consultar o forzar una revisión desde el móvil.
+- **Segundo plano y arranque automático:** al cerrar la ventana sigue vigilando desde la bandeja del sistema y puede arrancar oculta al encender el equipo.
+- **Interfaz personalizable:** tema claro, oscuro o automático y paneles movibles y redimensionables.
+- **Windows y Linux en el mismo PC:** con arranque dual, las dos apps pueden compartir lo ya avisado y los ajustes ([cómo](#arranque-dual-windows-y-linux-sincronizados)).
 
-## Privacy
+## Privacidad
 
-- Your session, settings and history are stored only on your computer (`%APPDATA%\Vigía del Campus` on Windows, `~/.config/Vigía del Campus` on Linux) and are kept when you uninstall.
-- The Telegram bot token is stored encrypted by the system (DPAPI on Windows, `gnome-keyring`/`libsecret` on Linux; on Linux without a keyring it is stored unencrypted). Don't share it: anyone with it can post as your bot.
-- With ntfy, notifications go through the public `ntfy.sh` server, and anyone who knows the topic name could read them. **Crear tema** generates a random, hard-to-guess one: don't share it.
-- Apart from the campus and Telegram/ntfy (if you enable them), it only connects to GitHub and Planea (UCLM) to read public data.
+- Tu sesión, ajustes e historial se guardan solo en tu ordenador (`%APPDATA%\Vigía del Campus` en Windows, `~/.config/Vigía del Campus` en Linux) y se conservan al desinstalar.
+- El código del bot de Telegram se guarda cifrado con el sistema (DPAPI en Windows, `gnome-keyring`/`libsecret` en Linux; en Linux sin llavero se guarda sin cifrar). No lo compartas: con él se puede escribir como tu bot.
+- En ntfy los avisos pasan por el servidor público `ntfy.sh` y cualquiera que conozca el nombre del tema podría leerlos. **Crear tema** genera uno aleatorio difícil de adivinar: no lo compartas.
+- Fuera del campus y de Telegram/ntfy (si los activas), solo se conecta a GitHub y a Planea (UCLM) para leer datos públicos.
 
-## For developers
+## Para desarrolladores
 
-`npm install`, `npm start` and `npm test`.
+`npm install`, `npm start` y `npm test`.
 
-- **Linux:** `npm run dist:linux:appimage`, `npm run dist:linux:deb` (on Arch it needs `libxcrypt-compat`), `npm run dist:linux` or `cd packaging/arch && makepkg -si`.
+- **Linux:** `npm run dist:linux:appimage`, `npm run dist:linux:deb` (en Arch requiere `libxcrypt-compat`), `npm run dist:linux` o `cd packaging/arch && makepkg -si`.
 - **Windows:**
-  1. `npx electron-builder --win nsis --x64 --config.electronDist=node_modules/electron/dist` (prepares `dist/win-unpacked` even though it ends with an NSIS error).
-  2. `makensis build/installer.nsi` (from `%LOCALAPPDATA%\electron-builder\Cache\nsis-…`; [`build/installer.nsi`](build/installer.nsi) must be saved as UTF-8 with BOM).
+  1. `npx electron-builder --win nsis --x64 --config.electronDist=node_modules/electron/dist` (prepara `dist/win-unpacked` aunque termine con error de NSIS).
+  2. `makensis build/installer.nsi` (desde `%LOCALAPPDATA%\electron-builder\Cache\nsis-…`; [`build/installer.nsi`](build/installer.nsi) debe guardarse en UTF-8 con BOM).
 
-Changelog and downloads in [Releases](https://github.com/Miguelas00/VigilaCampus/releases). MIT License.
+Historial de cambios y descargas en [Releases](https://github.com/Miguelas00/VigilaCampus/releases). Licencia MIT.
