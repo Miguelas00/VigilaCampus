@@ -14,8 +14,11 @@ const { courseView } = require('./curso');
 const { guideCode, fetchGuide, partsKey } = require('./guias');
 const { schoolUrl, validSchool, schoolCourse } = require('./escuela');
 const {
-  COMMANDS, parseCommand, matchCourses,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply, formatHelpReply,
+  COMMANDS, INTERVALS, parseCommand, matchCourses,
+  parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
+  formatInterval, formatHour, formatReminderHours,
+  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 } = require('./tgbot');
 const {
   pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups, undatedDeadlines,
@@ -72,6 +75,7 @@ let state = {
     quietFrom: null, quietTo: 8, // horario de silencio en el móvil (null = sin silencio)
     reminders: DEFAULT_REMINDERS.slice(), // horas antes de cada entrega (hasta 2 avisos; vacío = desactivados)
     weeklySummary: true, // resumen semanal de entregas el domingo por la tarde
+    paused: false, // pausa remota (Telegram): detiene revisiones automáticas y avisos de entregas
     syncDir: '', // carpeta compartida con el otro sistema en arranque dual (src/sync.js); vacío = sin sincronizar
   },
   knownCourses: [], snapshot: null, history: [],
@@ -722,7 +726,8 @@ async function check(manual = false) {
       activeCheck = null;
       state.running = false;
       state.lastCheck = new Date().toISOString();
-      scheduleNext(retrySoon ? RETRY_MS : undefined);
+      if (state.config.paused) nextCheckAt = null;
+      else scheduleNext(retrySoon ? RETRY_MS : undefined);
       if (status === 'ok') status = state.needsLogin ? 'login' : (state.lastError ? 'partial' : 'ok');
       logCheck(status, started, manual);
       if (status === 'ok' || (status === 'partial' && ctx.readAny)) healthy();
@@ -735,7 +740,7 @@ async function check(manual = false) {
     startupNotice = false;
     if (!ctx.news) desktopNotify('Vigía del Campus', `Revisado al encender: no hay nada nuevo en el campus${sinceText(prevCheckAt)}.`);
   }
-  runDeadlineTasks(retrySoon);
+  if (!state.config.paused) runDeadlineTasks(retrySoon);
   return { status, news: Boolean(ctx.news), error: state.lastError };
 }
 
@@ -841,6 +846,130 @@ async function handleTgCommand(text) {
   }
   if (cmd === 'notas') {
     return replyTelegram(formatGradesReply(state.snapshot, state.knownCourses, state.config.courses, CAMPUS, arg));
+  }
+  if (cmd === 'historial') {
+    const n = arg ? Number(arg.trim()) : 8;
+    return replyTelegram(formatHistoryReply(state.checkLog, Date.now(), Number.isInteger(n) && n > 0 ? n : 8));
+  }
+  if (cmd === 'intervalo') {
+    if (!arg) {
+      return replyTelegram(`Revisión actual: cada <b>${esc(formatInterval(state.config.intervalMin || 60))}</b>.\n`
+        + `<i>Cambiar: /intervalo 15 (valores: ${INTERVALS.join(', ')} min, o 1h, 2h, 3h, 6h)</i>`);
+    }
+    const min = parseIntervalArg(arg);
+    if (!min) {
+      return replyTelegram(`Intervalo no válido. Valores permitidos: <b>${INTERVALS.join(', ')}</b> minutos (ej. /intervalo 15 o /intervalo 1h).`);
+    }
+    state.config.intervalMin = min;
+    syncAdopt = false;
+    if (!state.config.paused) scheduleNext();
+    save();
+    return replyTelegram(`Intervalo cambiado a <b>cada ${esc(formatInterval(min))}</b>.`
+      + (state.config.paused ? ' (La vigilancia sigue en pausa.)' : ''));
+  }
+  if (cmd === 'pausar') {
+    if (state.config.paused) return replyTelegram('La vigilancia ya estaba en pausa. Usa /reanudar para reactivarla.');
+    state.config.paused = true;
+    nextCheckAt = null;
+    syncAdopt = false;
+    save();
+    return replyTelegram('Vigilancia <b>pausada</b>. No haré revisiones automáticas ni avisos de entrega hasta que escribas /reanudar.');
+  }
+  if (cmd === 'reanudar') {
+    if (!state.config.paused) return replyTelegram('La vigilancia ya estaba en marcha.');
+    state.config.paused = false;
+    lastTickAt = Date.now();
+    healthy();
+    scheduleNext();
+    syncAdopt = false;
+    save();
+    return replyTelegram(`Vigilancia <b>reanudada</b> (cada ${esc(formatInterval(state.config.intervalMin || 60))}). Escribe /revisar si quieres revisar ahora mismo.`);
+  }
+  if (cmd === 'silencio') {
+    if (!arg) {
+      const q = state.config.quietFrom == null
+        ? 'desactivado'
+        : `de <b>${esc(formatHour(state.config.quietFrom))}</b> a <b>${esc(formatHour(state.config.quietTo ?? 8))}</b>`;
+      return replyTelegram(`Silencio en el móvil: ${q}.\n<i>Cambiar: /silencio 23 8 o /silencio off</i>`);
+    }
+    const parsedQuiet = parseQuietArg(arg);
+    if (!parsedQuiet) return replyTelegram('Formato no válido. Usa <code>/silencio 23 8</code> (horas de 0 a 23, distintas) o <code>/silencio off</code>.');
+    if (parsedQuiet.off) {
+      state.config.quietFrom = null;
+      syncAdopt = false;
+      save();
+      flushPending();
+      return replyTelegram('Silencio <b>desactivado</b>. Los avisos llegarán a cualquier hora.');
+    }
+    state.config.quietFrom = parsedQuiet.from;
+    state.config.quietTo = parsedQuiet.to;
+    syncAdopt = false;
+    save();
+    flushPending();
+    return replyTelegram(`Silencio configurado de <b>${esc(formatHour(parsedQuiet.from))}</b> a <b>${esc(formatHour(parsedQuiet.to))}</b>.`);
+  }
+  if (cmd === 'asignaturas') {
+    if (!arg) return replyTelegram(formatCoursesReply(state.knownCourses, state.config.courses));
+    const toggle = parseCourseToggleArg(arg);
+    if (!toggle) return replyTelegram('Usa <code>/asignaturas +nombre</code> para activar o <code>/asignaturas -nombre</code> para desactivar (también <code>activar</code>/<code>desactivar</code>).');
+    const known = Array.isArray(state.knownCourses) ? state.knownCourses : [];
+    if (!known.length) return replyTelegram('Todavía no se han cargado las asignaturas del campus.');
+    const watched = Array.isArray(state.config.courses) ? state.config.courses.slice() : [];
+    const pool = toggle.action === 'add'
+      ? known.filter(c => !watched.includes(c.id))
+      : known.filter(c => watched.includes(c.id));
+    const matches = matchCourses(pool, toggle.query);
+    if (!matches.length) {
+      const other = matchCourses(known, toggle.query);
+      if (other.length === 1) {
+        return replyTelegram(toggle.action === 'add'
+          ? `<b>${esc(other[0].name)}</b> ya estaba vigilada.`
+          : `<b>${esc(other[0].name)}</b> ya estaba desactivada.`);
+      }
+      return replyTelegram(`No encuentro "${esc(toggle.query)}" entre las asignaturas ${toggle.action === 'add' ? 'desactivadas' : 'vigiladas'}.`);
+    }
+    if (matches.length > 1) {
+      return replyTelegram(`Varias asignaturas coinciden con "${esc(toggle.query)}". Especifica un poco más:\n`
+        + matches.map(c => `• ${esc(c.name)}`).join('\n'));
+    }
+    const target = matches[0];
+    if (toggle.action === 'add') {
+      state.config.courses = [...watched, target.id];
+      setTimeout(updateCourseData, 0);
+      syncAdopt = false;
+      save();
+      return replyTelegram(`Ahora vigilo <b>${esc(target.name)}</b>. Su foto se guardará en la próxima revisión.`);
+    }
+    state.config.courses = watched.filter(id => id !== target.id);
+    if (state.snapshot) delete state.snapshot[target.id];
+    state.deadlines = state.deadlines.filter(d => d.courseId !== target.id);
+    setTimeout(updateCourseData, 0);
+    syncAdopt = false;
+    save();
+    return replyTelegram(`Dejo de vigilar <b>${esc(target.name)}</b>.`);
+  }
+  if (cmd === 'recordatorios') {
+    if (!arg) return replyTelegram(formatRemindersReply(state.config));
+    const parsedRem = parseRemindersArg(arg);
+    if (!parsedRem) {
+      return replyTelegram('Formato no válido.\n'
+        + '• Avisos (hasta 2): <code>/recordatorios 1d 2h</code> o <code>/recordatorios off</code>\n'
+        + '• Plazos válidos: 3d, 2d, 1d, 12h, 6h, 3h, 2h, 1h\n'
+        + '• Resumen semanal: <code>/recordatorios semanal on</code> o <code>off</code>');
+    }
+    if ('weekly' in parsedRem) {
+      state.config.weeklySummary = parsedRem.weekly;
+      syncAdopt = false;
+      save();
+      return replyTelegram(`Resumen semanal de entregas: <b>${parsedRem.weekly ? 'activado (domingo tarde)' : 'desactivado'}</b>.`);
+    }
+    state.config.reminders = parsedRem.reminders;
+    syncAdopt = false;
+    save();
+    const label = parsedRem.reminders.length
+      ? parsedRem.reminders.map(h => `${formatReminderHours(h)} antes`).join(' y ')
+      : 'desactivados';
+    return replyTelegram(`Recordatorios de entregas: <b>${esc(label)}</b>.`);
   }
   if (cmd === 'revisar') {
     if (state.running) return replyTelegram('Ya hay una revisión en marcha.');
@@ -948,6 +1077,7 @@ function healthy() {
 }
 function watchHealth() {
   const now = Date.now();
+  if (state.config.paused) { lastTickAt = now; return; }
   awakeSinceOk = addAwake(awakeSinceOk, now - lastTickAt);
   lastTickAt = now;
   // Con la sesión caducada ya hay otro aviso: no se repite
@@ -984,7 +1114,7 @@ function tick() {
     scheduleNext(RETRY_MS); // y se vuelve a intentar a los 5 min, como tras un fallo de red
     save();
   }
-  if (state.running || Date.now() < resumeUntil) return; // espera a que acabe check() o reconecte el Wi-Fi tras despertar
+  if (state.running || state.config.paused || Date.now() < resumeUntil) return; // espera a que acabe check(), esté en pausa o reconecte el Wi-Fi tras despertar
   // Sin hora programada (la primera revisión no llegó a empezar), toca ya
   if (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt)) { check(); return; }
   runDeadlineTasks();
@@ -1158,7 +1288,7 @@ ipcMain.handle('save-config', (_e, cfg) => {
   // El temporizador y el inicio con el sistema solo se tocan si cambia su ajuste
   if ([15, 30, 60, 120, 180, 360].includes(cfg.intervalMin) && cfg.intervalMin !== c.intervalMin) {
     c.intervalMin = cfg.intervalMin;
-    scheduleNext();
+    if (!c.paused) scheduleNext();
   }
   if (typeof cfg.ntfyTopic === 'string') c.ntfyTopic = cfg.ntfyTopic.trim().replace(/[^\w-]/g, '').slice(0, 64);
   const prevTg = `${c.tgToken}|${c.tgChatId}`;
@@ -1250,7 +1380,7 @@ app.whenReady().then(() => {
   try { buildTray(); } catch (e) { logEvent('No se pudo crear el icono de la bandeja: ' + e.message); }
   try { applyOpenAtLogin(); } catch (e) { logEvent('No se pudo configurar el inicio con el sistema: ' + e.message); }
   if (!startHidden) showWindow();
-  check(); // al terminar, programa la siguiente
+  if (!state.config.paused) check(); // al terminar, programa la siguiente
   checkUpdate();
   setInterval(checkUpdate, 24 * 3600000); // una vez al día
   updateCourseData();
@@ -1262,7 +1392,7 @@ app.whenReady().then(() => {
   // Si el PC no avisa al despertar (modo de espera moderno), el aviso de cada minuto lo recoge igual.
   powerMonitor.on('resume', () => {
     resumeUntil = Date.now() + 15000; // al despertar, da margen al Wi-Fi antes de enviar avisos o revisar
-    if (!state.running && (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt))) {
+    if (!state.running && !state.config.paused && (!nextCheckAt || Date.now() >= Date.parse(nextCheckAt))) {
       scheduleNext(15000);
       save();
     }

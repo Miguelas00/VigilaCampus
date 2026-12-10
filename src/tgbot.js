@@ -1,9 +1,10 @@
 // Comandos interactivos del bot de Telegram (sin dependencias externas).
-// Convierte comandos (/revisar, /entregas, /notas, /horario, /estado, /ayuda) en respuestas HTML seguras.
+// Convierte comandos y ajustes remotos en respuestas HTML seguras.
 const { esc } = require('./diff');
-const { whenText } = require('./deadlines');
+const { whenText, REMINDER_HOURS } = require('./deadlines');
 
 const MAX_LEN = 3950; // margen por debajo del límite de 4000 caracteres de Telegram
+const INTERVALS = [15, 30, 60, 120, 180, 360];
 
 const COMMANDS = [
   { command: 'revisar', description: 'Revisa el campus ahora (o una asignatura: /revisar redes)' },
@@ -11,6 +12,13 @@ const COMMANDS = [
   { command: 'notas', description: 'Calificaciones guardadas (opcional: /notas redes)' },
   { command: 'horario', description: 'Clases de hoy y mañana y próximas fechas' },
   { command: 'estado', description: 'Estado de la vigilancia y de la sesión' },
+  { command: 'historial', description: 'Últimas revisiones realizadas y su resultado' },
+  { command: 'intervalo', description: 'Ver o cambiar cada cuánto revisa (ej. /intervalo 15)' },
+  { command: 'pausar', description: 'Pausa las revisiones automáticas y avisos de entrega' },
+  { command: 'reanudar', description: 'Reanuda las revisiones automáticas' },
+  { command: 'silencio', description: 'Horario de silencio (ej. /silencio 23 8 o /silencio off)' },
+  { command: 'asignaturas', description: 'Ver, activar o desactivar asignaturas vigiladas' },
+  { command: 'recordatorios', description: 'Ver o cambiar recordatorios y resumen semanal' },
   { command: 'ayuda', description: 'Lista de comandos disponibles' },
 ];
 
@@ -144,16 +152,150 @@ function fmtTime(iso, now) {
   return `${d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} a las ${hm}`;
 }
 
+const formatInterval = min => (min >= 60 && min % 60 === 0 ? `${min / 60} hora${min === 60 ? '' : 's'}` : `${min} minutos`);
+const formatHour = h => `${h}:00`;
+const formatReminderHours = h => (h % 24 === 0 ? `${h / 24} día${h === 24 ? '' : 's'}` : `${h} hora${h === 1 ? '' : 's'}`);
+
+function parseIntervalArg(arg) {
+  const s = norm(arg);
+  if (!s) return null;
+  const m = s.match(/^(\d+)\s*(h|hora|horas|m|min|mins|minuto|minutos)?$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const min = m[2] && m[2].startsWith('h') ? n * 60 : n;
+  return INTERVALS.includes(min) ? min : null;
+}
+
+function parseQuietArg(arg) {
+  const s = norm(arg);
+  if (!s) return null;
+  if (/^(?:off|no|nunca|desactivar|quitar)$/.test(s)) return { off: true };
+  const m = s.match(/^(?:de\s+)?(\d{1,2})(?::00)?\s*(?:a|-|hasta|\s)\s*(\d{1,2})(?::00)?$/);
+  if (!m) return null;
+  const from = Number(m[1]), to = Number(m[2]);
+  if (from < 0 || from > 23 || to < 0 || to > 23 || from === to) return null;
+  return { from, to };
+}
+
+function parseCourseToggleArg(arg) {
+  const raw = String(arg || '').trim();
+  if (!raw) return null;
+  let m = raw.match(/^\+\s*(.+)$/);
+  if (m) return { action: 'add', query: m[1].trim() };
+  m = raw.match(/^-\s*(.+)$/);
+  if (m) return { action: 'remove', query: m[1].trim() };
+  const lower = norm(raw);
+  m = lower.match(/^(activar|anadir|on|vigilar|desactivar|quitar|off|ignorar)\s+(.+)$/);
+  if (!m) return null;
+  const add = ['activar', 'anadir', 'on', 'vigilar'].includes(m[1]);
+  const query = raw.replace(/^\S+\s+/, '').trim();
+  return query ? { action: add ? 'add' : 'remove', query } : null;
+}
+
+function parseRemindersArg(arg) {
+  const s = norm(arg);
+  if (!s) return null;
+  const wk = s.match(/^(?:semanal|resumen)\s+(\S+)$/);
+  if (wk) {
+    if (/^(?:on|si|activar|1)$/.test(wk[1])) return { weekly: true };
+    if (/^(?:off|no|desactivar|0)$/.test(wk[1])) return { weekly: false };
+    return null;
+  }
+  if (/^(?:off|no|ninguno|desactivar|quitar)$/.test(s)) return { reminders: [] };
+  const tokens = s.replace(/\s+y\s+/g, ' ').split(/[\s,]+/).filter(Boolean);
+  if (!tokens.length || tokens.length > 2) return null;
+  const hours = [];
+  for (const t of tokens) {
+    const m = t.match(/^(\d+)(d|dia|dias|h|hora|horas)?$/);
+    if (!m) return null;
+    const n = Number(m[1]);
+    const h = m[2] && m[2].startsWith('d') ? n * 24 : n;
+    if (!REMINDER_HOURS.includes(h)) return null;
+    hours.push(h);
+  }
+  const unique = [...new Set(hours)].sort((a, b) => b - a);
+  return unique.length ? { reminders: unique } : null;
+}
+
+function formatCoursesReply(knownCourses, watchedIds) {
+  const known = Array.isArray(knownCourses) ? knownCourses : [];
+  if (!known.length) return 'Todavía no se han cargado las asignaturas del campus.';
+  const watched = new Set((Array.isArray(watchedIds) ? watchedIds : []).map(String));
+  const on = known.filter(c => c && watched.has(String(c.id)));
+  const off = known.filter(c => c && !watched.has(String(c.id)));
+  const lines = [`<b>Asignaturas (${on.length} vigilada${on.length === 1 ? '' : 's'})</b>`];
+  for (const c of on) lines.push(`✅ ${esc(c.name)}`);
+  if (off.length) {
+    lines.push('');
+    lines.push('<b>Desactivadas</b>');
+    for (const c of off) lines.push(`⬜ ${esc(c.name)}`);
+  }
+  lines.push('');
+  lines.push('<i>Usa /asignaturas +nombre o /asignaturas -nombre para activar o desactivar.</i>');
+  return joinLimit(lines);
+}
+
+function formatRemindersReply(config) {
+  const c = config || {};
+  const rem = Array.isArray(c.reminders) ? c.reminders : [];
+  const remText = rem.length ? rem.map(h => `${formatReminderHours(h)} antes`).join(' y ') : 'desactivados';
+  const weeklyText = c.weeklySummary !== false ? 'activado (domingo tarde)' : 'desactivado';
+  return [
+    '<b>Recordatorios de entregas</b>',
+    `• Avisos antes de vencer: <b>${esc(remText)}</b>`,
+    `• Resumen semanal: <b>${esc(weeklyText)}</b>`,
+    '',
+    '<i>Cambiar avisos (hasta 2): /recordatorios 1d 2h o /recordatorios off</i>',
+    '<i>Plazos válidos: 3d, 2d, 1d, 12h, 6h, 3h, 2h, 1h</i>',
+    '<i>Resumen semanal: /recordatorios semanal on | off</i>',
+  ].join('\n');
+}
+
+const LOG_LABELS = {
+  ok: 'Bien',
+  partial: 'Parcial',
+  login: 'Sesión caducada',
+  offline: 'Sin conexión',
+  timeout: 'Tiempo agotado',
+  error: 'Error',
+};
+
+function formatHistoryReply(checkLog, now, limit = 8) {
+  const list = Array.isArray(checkLog) ? checkLog : [];
+  if (!list.length) return 'Todavía no hay revisiones registradas.';
+  const n = Math.max(1, Math.min(20, Number(limit) || 8));
+  const slice = list.slice(0, n);
+  const lines = [`<b>Últimas ${slice.length} revisiones</b>`];
+  for (const e of slice) {
+    if (!e) continue;
+    const label = LOG_LABELS[e.status] || e.status || 'Desconocido';
+    const secs = Number.isFinite(e.secs) ? ` (${e.secs} s)` : '';
+    const manual = e.manual ? ' · a mano' : '';
+    const detail = e.detail ? ` — ${esc(e.detail)}` : '';
+    lines.push(`• ${esc(fmtTime(e.at, now))} — <b>${esc(label)}</b>${esc(secs)}${manual}${detail}`);
+  }
+  return joinLimit(lines);
+}
+
 function formatStatusReply(state, nextCheckAt, now) {
   const s = state || {};
-  const watched = (s.config && Array.isArray(s.config.courses) ? s.config.courses.length : 0);
+  const c = s.config || {};
+  const watched = Array.isArray(c.courses) ? c.courses.length : 0;
   const pending = Array.isArray(s.pending) ? s.pending.length : 0;
+  const vig = s.running
+    ? 'revisando ahora…'
+    : (c.paused
+      ? '<b>en pausa</b> (usa /reanudar para reactivarla)'
+      : `en marcha (${watched} asignatura${watched === 1 ? '' : 's'})`);
+  const quiet = c.quietFrom == null ? 'desactivado' : `de ${formatHour(c.quietFrom)} a ${formatHour(c.quietTo ?? 8)}`;
   const lines = [
     '<b>Estado de Vigía del Campus</b>',
     `• Sesión: ${s.needsLogin ? '<b>caducada</b> (abre la app y pulsa "Iniciar sesión")' : 'activa'}`,
-    `• Vigilancia: ${s.running ? 'revisando ahora…' : `en marcha (${watched} asignatura${watched === 1 ? '' : 's'})`}`,
+    `• Vigilancia: ${vig}`,
+    `• Intervalo: cada ${esc(formatInterval(c.intervalMin || 60))}`,
+    `• Silencio: ${esc(quiet)}`,
     `• Última revisión: ${esc(fmtTime(s.lastCheck, now))}`,
-    `• Próxima revisión: ${esc(nextCheckAt ? fmtTime(nextCheckAt, now) : 'pendiente')}`,
+    `• Próxima revisión: ${esc(c.paused ? 'pausada' : (nextCheckAt ? fmtTime(nextCheckAt, now) : 'pendiente'))}`,
   ];
   if (pending) lines.push(`• En espera por silencio: ${pending} aviso${pending === 1 ? '' : 's'}`);
   if (s.lastError) lines.push(`• Último aviso: ${esc(s.lastError)}`);
@@ -168,6 +310,9 @@ function formatHelpReply() {
 }
 
 module.exports = {
-  COMMANDS, parseCommand, matchCourses,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply, formatHelpReply,
+  COMMANDS, INTERVALS, parseCommand, matchCourses,
+  parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
+  formatInterval, formatHour, formatReminderHours,
+  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 };

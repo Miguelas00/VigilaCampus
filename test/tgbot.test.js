@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   COMMANDS, parseCommand, matchCourses,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply, formatHelpReply,
+  parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
+  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 } = require('../src/tgbot');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
@@ -122,4 +124,82 @@ test('los formateadores respetan el límite de 4000 caracteres de Telegram', () 
   const out = formatDeadlinesReply(many, [], now, CAMPUS, '');
   assert.ok(out.length <= 4000, `length=${out.length}`);
   assert.match(out, /mensaje acortado/);
+});
+
+test('parseIntervalArg acepta minutos y horas válidas y rechaza el resto', () => {
+  assert.strictEqual(parseIntervalArg('15'), 15);
+  assert.strictEqual(parseIntervalArg('30 min'), 30);
+  assert.strictEqual(parseIntervalArg('1h'), 60);
+  assert.strictEqual(parseIntervalArg('2 horas'), 120);
+  assert.strictEqual(parseIntervalArg('3h'), 180);
+  assert.strictEqual(parseIntervalArg('6h'), 360);
+  assert.strictEqual(parseIntervalArg('10'), null);
+  assert.strictEqual(parseIntervalArg('4h'), null);
+  assert.strictEqual(parseIntervalArg('abc'), null);
+  assert.strictEqual(parseIntervalArg(''), null);
+});
+
+test('parseQuietArg acepta rangos de horas y desactivación', () => {
+  assert.deepStrictEqual(parseQuietArg('off'), { off: true });
+  assert.deepStrictEqual(parseQuietArg('Nunca'), { off: true });
+  assert.deepStrictEqual(parseQuietArg('23 8'), { from: 23, to: 8 });
+  assert.deepStrictEqual(parseQuietArg('23:00-08:00'), { from: 23, to: 8 });
+  assert.deepStrictEqual(parseQuietArg('de 22 a 7'), { from: 22, to: 7 });
+  assert.strictEqual(parseQuietArg('8 8'), null);
+  assert.strictEqual(parseQuietArg('25 8'), null);
+  assert.strictEqual(parseQuietArg('hola'), null);
+});
+
+test('parseCourseToggleArg reconoce +/- y activar/desactivar', () => {
+  assert.deepStrictEqual(parseCourseToggleArg('+redes'), { action: 'add', query: 'redes' });
+  assert.deepStrictEqual(parseCourseToggleArg('+ Redes I'), { action: 'add', query: 'Redes I' });
+  assert.deepStrictEqual(parseCourseToggleArg('activar Electrónica'), { action: 'add', query: 'Electrónica' });
+  assert.deepStrictEqual(parseCourseToggleArg('-redes'), { action: 'remove', query: 'redes' });
+  assert.deepStrictEqual(parseCourseToggleArg('desactivar Teoría'), { action: 'remove', query: 'Teoría' });
+  assert.deepStrictEqual(parseCourseToggleArg('quitar calculo'), { action: 'remove', query: 'calculo' });
+  assert.strictEqual(parseCourseToggleArg('redes'), null);
+  assert.strictEqual(parseCourseToggleArg('+'), null);
+});
+
+test('parseRemindersArg parsea plazos, off y resumen semanal', () => {
+  assert.deepStrictEqual(parseRemindersArg('1d 2h'), { reminders: [24, 2] });
+  assert.deepStrictEqual(parseRemindersArg('6 24'), { reminders: [24, 6] });
+  assert.deepStrictEqual(parseRemindersArg('3d, 12h'), { reminders: [72, 12] });
+  assert.deepStrictEqual(parseRemindersArg('2h'), { reminders: [2] });
+  assert.deepStrictEqual(parseRemindersArg('off'), { reminders: [] });
+  assert.deepStrictEqual(parseRemindersArg('semanal on'), { weekly: true });
+  assert.deepStrictEqual(parseRemindersArg('semanal off'), { weekly: false });
+  assert.deepStrictEqual(parseRemindersArg('resumen sí'), { weekly: true });
+  assert.strictEqual(parseRemindersArg('5h'), null);
+  assert.strictEqual(parseRemindersArg('1d 6h 2h'), null);
+  assert.strictEqual(parseRemindersArg('semanal tal'), null);
+});
+
+test('formatCoursesReply, formatRemindersReply, formatHistoryReply y estado en pausa', () => {
+  const coursesOut = formatCoursesReply([
+    { id: '1', name: 'REDES <I>' },
+    { id: '2', name: 'FÍSICA' },
+  ], ['1']);
+  assert.match(coursesOut, /✅ REDES &lt;I&gt;/);
+  assert.match(coursesOut, /⬜ FÍSICA/);
+
+  const remOut = formatRemindersReply({ reminders: [24, 6], weeklySummary: true });
+  assert.match(remOut, /1 día antes y 6 horas antes/);
+  assert.match(remOut, /activado/);
+
+  const histOut = formatHistoryReply([
+    { at: '2026-12-10T10:15:00.000Z', secs: 22, status: 'ok' },
+    { at: '2026-12-10T09:15:00.000Z', secs: 5, status: 'error', manual: true, detail: 'Fallo <net>' },
+  ], now);
+  assert.match(histOut, /Últimas 2 revisiones/);
+  assert.match(histOut, /<b>Bien<\/b> \(22 s\)/);
+  assert.match(histOut, /<b>Error<\/b> \(5 s\) · a mano — Fallo &lt;net&gt;/);
+
+  const pausedSt = formatStatusReply({
+    needsLogin: false, running: false, config: { courses: ['1'], paused: true, intervalMin: 15, quietFrom: 23, quietTo: 8 },
+  }, null, now);
+  assert.match(pausedSt, /en pausa/);
+  assert.match(pausedSt, /cada 15 minutos/);
+  assert.match(pausedSt, /de 23:00 a 8:00/);
+  assert.match(pausedSt, /Próxima revisión: pausada/);
 });
