@@ -9,10 +9,14 @@ const { diffAll, formatMessage, formatTelegram, esc, singlePath } = require('./d
 const { parseVersion, isNewer } = require('./update');
 const { SYNC_FILE, validSync, syncPayload, syncFile, mergeSync } = require('./sync');
 const { isQuiet } = require('./quiet');
-const { addAwake, isStale, staleLimit, addLog } = require('./health');
+const { addAwake, isStale, staleLimit, formatDuration, addLog } = require('./health');
 const { courseView } = require('./curso');
 const { guideCode, fetchGuide, partsKey } = require('./guias');
 const { schoolUrl, validSchool, schoolCourse } = require('./escuela');
+const {
+  COMMANDS, parseCommand, matchCourses,
+  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply, formatHelpReply,
+} = require('./tgbot');
 const {
   pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups, undatedDeadlines,
   isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
@@ -213,14 +217,18 @@ async function sendNtfy(title, message) {
   if (!r.ok) throw new Error(`ntfy respondió ${r.status}`);
 }
 
-async function telegram(method, body) {
+async function telegram(method, body, signal) {
   const r = await net.fetch(`https://api.telegram.org/bot${state.config.tgToken}/${method}`, {
-    method: 'POST', signal: AbortSignal.timeout(NET_TIMEOUT),
+    method: 'POST', signal: signal || AbortSignal.timeout(NET_TIMEOUT),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body || {}),
   });
   const data = await r.json().catch(() => ({}));
-  if (!data.ok) throw new Error(r.status === 401 || r.status === 404 ? 'el código del bot no es válido' : `Telegram respondió ${r.status}`);
+  if (!data.ok) {
+    const err = new Error(r.status === 401 || r.status === 404 ? 'el código del bot no es válido' : `Telegram respondió ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
   return data.result;
 }
 
@@ -677,7 +685,7 @@ function sinceText(iso) {
 
 async function check(manual = false) {
   syncAdopt = false;
-  if (state.running) return;
+  if (state.running) return { status: 'busy' };
   state.running = true; state.lastError = null; runningSince = Date.now(); save();
   const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -722,12 +730,200 @@ async function check(manual = false) {
       save();
     }
   }
-  if (released) return;
+  if (released) return { status: 'cancelled' };
   if (startupNotice && ['ok', 'partial'].includes(status) && ctx.readAny) {
     startupNotice = false;
     if (!ctx.news) desktopNotify('Vigía del Campus', `Revisado al encender: no hay nada nuevo en el campus${sinceText(prevCheckAt)}.`);
   }
   runDeadlineTasks(retrySoon);
+  return { status, news: Boolean(ctx.news), error: state.lastError };
+}
+
+// Revisa una única asignatura vigilada (para /revisar <asignatura> desde Telegram).
+async function checkSingleCourse(course) {
+  if (state.running) return { status: 'busy' };
+  state.running = true; runningSince = Date.now(); save();
+  const win = new BrowserWindow({ show: false, webPreferences: { partition: PARTITION, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const ctx = { cancelled: false };
+  const me = { ctx, win };
+  activeCheck = me;
+  let watchdog, status = 'ok', groups = [], error = null, released = false;
+  try {
+    const work = (async () => {
+      await win.loadURL(MY_URL);
+      if (!(await waitForCampus(win)) && !(await trySso(win))) {
+        if (!ctx.cancelled) await sessionExpired();
+        status = 'login';
+        return;
+      }
+      if (ctx.cancelled) return;
+      if (!win.webContents.getURL().startsWith(MY_URL)) await win.loadURL(MY_URL);
+      if (ctx.cancelled) return;
+      state.needsLogin = false;
+
+      const prev = state.snapshot && state.snapshot[course.id];
+      const knownForums = prev ? { [course.id]: Object.keys(prev.forums || {}) } : {};
+      const knownDone = [], knownDue = {};
+      if (prev && prev.items) {
+        for (const [mod, it] of Object.entries(prev.items)) {
+          if (it.done) knownDone.push(mod);
+          if (it.dueText) knownDue[mod] = it.dueText;
+        }
+      }
+      const res = await win.webContents.executeJavaScript(
+        `(${scrapeCourses})(${JSON.stringify([course.id])}, ${JSON.stringify(knownForums)}, ${JSON.stringify(knownDone)}, ${JSON.stringify(knownDue)})`);
+      if (ctx.cancelled) return;
+      if (res.login) { await sessionExpired(); status = 'login'; return; }
+      if (res.errors && res.errors[course.id]) { status = 'error'; error = `No se pudo leer ${course.name}: ${res.errors[course.id]}`; return; }
+      const c = res.result && res.result[course.id];
+      if (!c) { status = 'error'; error = `No se pudo leer ${course.name}.`; return; }
+      const prevCount = prev ? Object.keys(prev.items || {}).length : 0;
+      if (prevCount && !Object.keys(c.items || {}).length) { status = 'error'; error = `${c.name || course.name} apareció vacía.`; return; }
+
+      const firstRun = !state.snapshot;
+      const snapshot = { ...(state.snapshot || {}), [course.id]: c };
+      groups = firstRun ? [] : diffAll(state.snapshot, { [course.id]: c });
+      const undatedBefore = datedUndated();
+      state.snapshot = snapshot;
+      await notifyDateChanges(dateChanges(undatedBefore, datedUndated(), Date.now()), Date.now());
+      if (ctx.cancelled) return;
+      if (groups.length) {
+        state.history.unshift({ at: new Date().toISOString(), groups });
+        state.history = state.history.slice(0, 200);
+      }
+    })();
+    work.catch(() => {});
+    await Promise.race([work, new Promise((_, reject) => { watchdog = setTimeout(() => reject(new Error('TIMEOUT')), CHECK_TIMEOUT); })]);
+  } catch (e) {
+    if (activeCheck !== me) return { status: 'cancelled' };
+    if (e.message === 'TIMEOUT') { ctx.cancelled = true; status = 'timeout'; error = 'La revisión tardó demasiado y se canceló.'; }
+    else { status = 'error'; error = 'La revisión falló: ' + e.message; }
+  } finally {
+    clearTimeout(watchdog);
+    if (!win.isDestroyed()) win.destroy();
+    released = activeCheck !== me;
+    if (!released) {
+      activeCheck = null;
+      state.running = false;
+      save();
+    }
+  }
+  return released ? { status: 'cancelled' } : { status, groups, error };
+}
+
+// ---------- Bot interactivo de Telegram ----------
+// Long polling de getUpdates solo cuando hay tgToken y tgChatId. Solo responde al chat configurado.
+let tgPollAbort = null, tgPollTimer = null, tgOffset = 0, tgBotGen = 0, tgCommandsToken = '', tgBotStartedAt = 0;
+
+function replyTelegram(html, plain) {
+  if (!state.config.tgToken || !state.config.tgChatId) return Promise.resolve();
+  const text = String(html);
+  const rich = text.length <= 4000;
+  const body = rich
+    ? { chat_id: state.config.tgChatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }
+    : { chat_id: state.config.tgChatId, text: String(plain || text.replace(/<[^>]*>/g, '')).slice(0, 4000), link_preview_options: { is_disabled: true } };
+  return telegram('sendMessage', body).catch(() => {});
+}
+
+async function handleTgCommand(text) {
+  const parsed = parseCommand(text);
+  if (!parsed) return;
+  const { cmd, arg } = parsed;
+  if (cmd === 'ayuda' || cmd === 'start') return replyTelegram(formatHelpReply());
+  if (cmd === 'estado') return replyTelegram(formatStatusReply(state, nextCheckAt, Date.now()));
+  if (cmd === 'horario') return replyTelegram(formatScheduleReply(courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()), Date.now()));
+  if (cmd === 'entregas') {
+    const now = Date.now();
+    const inCal = new Set(state.deadlines.map(d => d.path));
+    const undated = undatedDeadlines(state.snapshot, now).filter(d => !inCal.has(d.path));
+    return replyTelegram(formatDeadlinesReply(state.deadlines, undated, now, CAMPUS, arg));
+  }
+  if (cmd === 'notas') {
+    return replyTelegram(formatGradesReply(state.snapshot, state.knownCourses, state.config.courses, CAMPUS, arg));
+  }
+  if (cmd === 'revisar') {
+    if (state.running) return replyTelegram('Ya hay una revisión en marcha.');
+    if (!arg) {
+      await replyTelegram('Revisando el campus…');
+      const r = await check(true);
+      if (!r || r.status === 'cancelled') return;
+      if (r.status === 'busy') return replyTelegram('Ya hay una revisión en marcha.');
+      if (r.status === 'login') return replyTelegram('La sesión del campus ha caducado. Abre la app y pulsa "Iniciar sesión".');
+      if (r.error && !r.news) return replyTelegram(esc(r.error));
+      if (!r.news) return replyTelegram('Sin novedades.');
+      if (quietNow()) return replyTelegram('Hay novedades (guardadas por el horario de silencio).');
+      return; // check() ya envió las novedades por Telegram
+    }
+    const watchedIds = state.config.courses || [];
+    const watched = watchedIds.map(id => {
+      const k = state.knownCourses.find(c => c.id === id);
+      const s = state.snapshot && state.snapshot[id];
+      return { id, name: (k && k.name) || (s && s.name) || id };
+    });
+    const matches = matchCourses(watched, arg);
+    if (!matches.length) {
+      const list = watched.length ? '\n' + watched.map(c => `• ${esc(c.name)}`).join('\n') : '';
+      return replyTelegram(`No encuentro "${esc(arg)}" entre tus asignaturas vigiladas.${list}`);
+    }
+    if (matches.length > 1) {
+      return replyTelegram(`Varias asignaturas coinciden con "${esc(arg)}". Especifica un poco más:\n`
+        + matches.map(c => `• ${esc(c.name)}`).join('\n'));
+    }
+    const course = matches[0];
+    await replyTelegram(`Revisando <b>${esc(course.name)}</b>…`);
+    const r = await checkSingleCourse(course);
+    if (!r || r.status === 'cancelled') return;
+    if (r.status === 'busy') return replyTelegram('Ya hay una revisión en marcha.');
+    if (r.status === 'login') return replyTelegram('La sesión del campus ha caducado. Abre la app y pulsa "Iniciar sesión".');
+    if (r.error) return replyTelegram(esc(r.error));
+    if (r.groups && r.groups.length) return replyTelegram(formatTelegram(r.groups, CAMPUS), formatMessage(r.groups, CAMPUS));
+    return replyTelegram(`Sin novedades en <b>${esc(course.name)}</b>.`);
+  }
+}
+
+function stopTgBot() {
+  tgBotGen++;
+  if (tgPollTimer) { clearTimeout(tgPollTimer); tgPollTimer = null; }
+  if (tgPollAbort) { tgPollAbort.abort(); tgPollAbort = null; }
+}
+
+function startTgBot() {
+  stopTgBot();
+  const token = state.config.tgToken, chatId = state.config.tgChatId;
+  if (!token || !chatId) return;
+  const gen = ++tgBotGen;
+  tgBotStartedAt = Date.now();
+  if (tgCommandsToken && tgCommandsToken !== token) tgOffset = 0; // bot distinto: reinicia offset
+  if (tgCommandsToken !== token) {
+    telegram('setMyCommands', { commands: COMMANDS }).then(() => { tgCommandsToken = token; }, () => {});
+  }
+  const poll = async () => {
+    if (gen !== tgBotGen || !state.config.tgToken || !state.config.tgChatId) return;
+    const ctrl = new AbortController();
+    tgPollAbort = ctrl;
+    let delay = 0;
+    try {
+      const sig = AbortSignal.any([ctrl.signal, AbortSignal.timeout(40000)]);
+      const updates = await telegram('getUpdates', { offset: tgOffset, timeout: 25, allowed_updates: ['message'] }, sig);
+      if (tgPollAbort === ctrl) tgPollAbort = null;
+      if (gen !== tgBotGen || ctrl.signal.aborted) return;
+      for (const u of Array.isArray(updates) ? updates : []) {
+        if (typeof u.update_id === 'number') tgOffset = Math.max(tgOffset, u.update_id + 1);
+        const msg = u && u.message;
+        if (!msg || !msg.chat || !msg.text) continue;
+        if (String(msg.chat.id) !== String(state.config.tgChatId)) continue; // solo el chat configurado
+        if (msg.date && msg.date * 1000 < tgBotStartedAt - 60000) continue;  // descarta mensajes viejos al arrancar
+        handleTgCommand(msg.text).catch(() => {});
+      }
+    } catch (e) {
+      if (tgPollAbort === ctrl) tgPollAbort = null;
+      if (gen !== tgBotGen || ctrl.signal.aborted) return;
+      delay = e && e.status === 409 ? 60000 : 10000; // pausa suave sin llenar registro.log ni lastError
+    }
+    if (gen === tgBotGen) tgPollTimer = setTimeout(poll, delay);
+  };
+  poll();
 }
 
 // ---------- Salud de la vigilancia ----------
@@ -757,8 +953,7 @@ function watchHealth() {
   // Con la sesión caducada ya hay otro aviso: no se repite
   if (staleNotified || state.needsLogin || !isStale(awakeSinceOk, state.config.intervalMin)) return;
   staleNotified = true;
-  const hours = Math.round(staleLimit(state.config.intervalMin) / 360000) / 10;
-  const label = `${String(hours).replace('.', ',')} horas`;
+  const label = formatDuration(staleLimit(state.config.intervalMin));
   const why = state.running ? 'una revisión se ha quedado atascada.' : (state.lastError || 'no se sabe por qué.');
   notifyAll('Vigía del Campus', `Llevo más de ${label} sin poder revisar el campus. Último error: ${why} `
     + 'Si sigue así, cierra la app desde la bandeja y vuelve a abrirla.', undefined, { kind: 'stale' }).then(save, () => {});
@@ -914,6 +1109,7 @@ ipcMain.handle('open-campus', (_e, relPath) => { openCampus(relPath); });
 ipcMain.handle('tg-detect', async () => {
   const c = state.config;
   if (!c.tgToken) return { error: 'Primero pega el código del bot.' };
+  stopTgBot(); // evita chocar con HTTP 409 mientras se usa getUpdates aquí
   try {
     const updates = await telegram('getUpdates', { limit: 100, allowed_updates: ['message'] });
     const chat = updates.map(u => u.message && u.message.chat).filter(Boolean).pop();
@@ -922,7 +1118,9 @@ ipcMain.handle('tg-detect', async () => {
     c.tgChatName = chat.first_name || chat.title || chat.username || '';
     save();
     return { state: publicState() };
-  } catch (e) { return { error: 'No se pudo comprobar el bot: ' + e.message }; }
+  } catch (e) { return { error: 'No se pudo comprobar el bot: ' + e.message }; } finally {
+    startTgBot();
+  }
 });
 // Carpeta compartida con el otro sistema (arranque dual). Al elegirla se recoge lo que haya dejado el otro.
 ipcMain.handle('choose-sync-dir', async () => {
@@ -963,6 +1161,7 @@ ipcMain.handle('save-config', (_e, cfg) => {
     scheduleNext();
   }
   if (typeof cfg.ntfyTopic === 'string') c.ntfyTopic = cfg.ntfyTopic.trim().replace(/[^\w-]/g, '').slice(0, 64);
+  const prevTg = `${c.tgToken}|${c.tgChatId}`;
   if (cfg.clearTgToken === true) {
     c.tgToken = ''; c.tgChatId = ''; c.tgChatName = '';
   } else if (typeof cfg.tgToken === 'string') {
@@ -972,6 +1171,7 @@ ipcMain.handle('save-config', (_e, cfg) => {
       c.tgToken = /^\d+:[\w-]{20,}$/.test(t) ? t : '';
     }
   }
+  if (`${c.tgToken}|${c.tgChatId}` !== prevTg) startTgBot(); // detiene el polling anterior y arranca solo si hay token y chat
   if (typeof cfg.openAtLogin === 'boolean' && cfg.openAtLogin !== c.openAtLogin) {
     c.openAtLogin = cfg.openAtLogin;
     applyOpenAtLogin();
@@ -995,13 +1195,14 @@ app.on('second-instance', (_e, argv) => {
   if (shouldShowOnSecondInstance(argv)) showWindow();
 });
 app.on('window-all-closed', e => e.preventDefault()); // sigue en la bandeja
-app.on('before-quit', () => { cancelActiveCheck(); });
+app.on('before-quit', () => { stopTgBot(); cancelActiveCheck(); });
 
 let shuttingDown = false;
 function handleShutdownSignal(sig) {
   if (shuttingDown) return;
   shuttingDown = true;
   logEvent(`Cierre solicitado (${sig})`);
+  stopTgBot();
   cancelActiveCheck();
   app.quit();
 }
@@ -1056,6 +1257,7 @@ app.whenReady().then(() => {
   setInterval(updateCourseData, 24 * 3600000);
   flushPending();
   setInterval(flushPending, 5 * 60000); // lo guardado durante el silencio sale como mucho 5 min después de acabar
+  startTgBot();
   // Al despertar, si ya tocaba revisar, se revisa a los 15 s (el Wi-Fi tarda en reconectar).
   // Si el PC no avisa al despertar (modo de espera moderno), el aviso de cada minuto lo recoge igual.
   powerMonitor.on('resume', () => {
