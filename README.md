@@ -1,6 +1,6 @@
 # Vigía del Campus
 
-🇪🇸 **Español** · 🇬🇧 [English](README.en.md)
+**Español** · [English](README.en.md)
 
 App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa de material nuevo, eliminado o renombrado, notas nuevas o cambiadas, avisos en los foros y entregas pendientes.
 No usa IA ni gasta tokens: funciona en local con tu propia sesión del campus, tanto en español como en inglés.

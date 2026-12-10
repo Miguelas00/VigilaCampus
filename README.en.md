@@ -1,6 +1,6 @@
 # Vigía del Campus (VigilaCampus)
 
-🇪🇸 [Español](README.md) · 🇬🇧 **English**
+[Español](README.md) · **English**
 
 Desktop app for Windows and Linux that keeps an eye on the UCLM Virtual Campus and notifies you about new, removed or renamed course material, new or updated grades, forum announcements and upcoming deadlines.
 It uses no AI and spends no tokens: it runs locally with your own campus session, whether your campus is set to Spanish or English.
