@@ -31,7 +31,8 @@ function render(s) {
   $('check').textContent = s.running ? 'Revisando…' : 'Revisar ahora';
 
   let status = s.lastCheck ? `Revisado a las ${hhmm(s.lastCheck)}.` : 'Aún no se ha revisado.';
-  if (s.nextCheck && !s.running) status += ` Próxima revisión a las ${hhmm(s.nextCheck)}.`;
+  if (s.config.paused) status += ' Vigilancia en pausa.';
+  else if (s.nextCheck && !s.running) status += ` Próxima revisión a las ${hhmm(s.nextCheck)}.`;
   const n = (s.pending || []).length;
   if (n) status += ` ${n} aviso${n > 1 ? 's' : ''} esperando a que acabe el silencio.`;
   $('status').textContent = status;
