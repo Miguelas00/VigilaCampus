@@ -55,6 +55,7 @@ Desde entonces, cada app deja en esa carpeta el archivo `vigia-sync.json` y al a
 - **Horario de silencio y control de salud:** silencia los avisos al móvil en las horas que elijas (envía lo acumulado al terminar) y te avisa si lleva 1 h 15 min sin poder revisar el campus.
 - **Comandos y control por Telegram:** escribe a tu bot `/revisar` (o `/revisar redes`), `/entregas`, `/notas`, `/horario`, `/estado`, `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas`, `/recordatorios` y `/ayuda` para consultar o controlar la app desde el móvil.
 - **Segundo plano y arranque automático:** al cerrar la ventana sigue vigilando desde la bandeja del sistema y puede arrancar oculta al encender el equipo.
+- **Modo 24/7 en la nube (opcional):** también puedes dejarlo corriendo todo el día en un servidor Linux gratuito (por ejemplo Azure for Students) y controlarlo desde Telegram sin encender tu PC ([guía paso a paso](NUBE.md)).
 - **Interfaz personalizable:** tema claro, oscuro o automático y paneles movibles y redimensionables.
 - **Windows y Linux en el mismo PC:** con arranque dual, las dos apps pueden compartir lo ya avisado y los ajustes ([cómo](#arranque-dual-windows-y-linux-sincronizados)).
 
