@@ -11,9 +11,9 @@ Todo está en la [última versión de Releases](https://github.com/Miguelas00/Vi
 
 | Uso | Qué descargar |
 |---|---|
-| **Solo Windows** | `Vigia-del-Campus-<versión>-win-x64-Instalador.exe` |
-| **Solo Linux** | `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (cualquier distribución) o `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
-| **Windows y Linux en el mismo PC (arranque dual)** | Los dos: el instalador de Windows y el de Linux, y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
+| **Solo Windows** | [`Vigia-del-Campus-<versión>-win-x64-Instalador.exe`](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
+| **Solo Linux** | [`Vigia-del-Campus-<versión>-linux-x86_64.AppImage`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (cualquier distribución) o [`vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Arch / Omarchy) |
+| **Windows y Linux en el mismo PC (arranque dual)** | [Los dos instaladores](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Windows y Linux), y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
 | **En la nube 24/7 (sin encender tu PC)** | Servidor Ubuntu gratuito (p. ej. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — ver [guía paso a paso](NUBE.md) |
 
 ### Solo Windows
