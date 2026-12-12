@@ -57,6 +57,7 @@ From then on, each app writes a `vigia-sync.json` file to that folder and, on st
 - **Quiet hours and health check:** mutes phone notifications during the hours you choose (sending what piled up when they end) and warns you if it hasn't been able to check the campus for 1 h 15 min.
 - **Telegram commands and remote control:** message your bot `/revisar` (or `/revisar redes`), `/entregas`, `/notas`, `/horario`, `/estado`, `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas`, `/recordatorios` and `/ayuda` to query or control the app from your phone.
 - **Background and autostart:** when you close the window it keeps watching from the system tray, and it can start hidden when you turn on your computer.
+- **24/7 cloud mode (optional):** you can also run it around the clock on a free Linux VM (such as Azure for Students) and control it from Telegram without turning on your PC ([step-by-step guide](CLOUD.md)).
 - **Customisable interface:** light, dark or automatic theme, and panels you can move and resize.
 - **Windows and Linux on the same PC:** with dual boot, both apps can share what they already notified and their settings ([how](#dual-boot-windows-and-linux-in-sync)).
 
