@@ -9,18 +9,20 @@ It uses no AI and spends no tokens: it runs locally with your own campus session
 
 ## Download and install
 
+[![Latest release](https://img.shields.io/github/v/release/Miguelas00/VigilaCampus?label=latest%20release&style=flat-square&color=3A7BD5&logo=github)](https://github.com/Miguelas00/VigilaCampus/releases/latest)
+
 Everything is in the [latest release](https://github.com/Miguelas00/VigilaCampus/releases/latest), under "Assets". Pick what you need:
 
 | Use | What to download |
 |---|---|
-| **Windows only** | [`Vigia-del-Campus-<version>-win-x64-Instalador.exe`](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
-| **Linux only** | [`Vigia-del-Campus-<version>-linux-x86_64.AppImage`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (any distribution) or [`vigia-del-campus-<version>-1-x86_64.pkg.tar.zst`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Arch / Omarchy) |
+| **Windows only** | [Windows installer (`.exe`)](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
+| **Linux only** | [AppImage (any distribution)](https://github.com/Miguelas00/VigilaCampus/releases/latest) or [Arch / Omarchy package (`.pkg.tar.zst`)](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
 | **Windows and Linux on the same PC (dual boot)** | [Both installers](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Windows and Linux), then [keep them in sync](#dual-boot-windows-and-linux-in-sync) |
 | **24/7 in the cloud (no PC turned on)** | Free Ubuntu server (e.g. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — see [step-by-step guide](CLOUD.md) |
 
 ### Windows only
 
-Run `Vigia-del-Campus-<version>-win-x64-Instalador.exe`. The app is not signed, so if you see "Windows protected your PC", click "More info" → "Run anyway". It installs for your user only, without administrator rights. To update, install the new version on top: your session, settings and courses are kept.
+Run `Vigia-del-Campus-*-win-x64-Instalador.exe`. The app is not signed, so if you see "Windows protected your PC", click "More info" → "Run anyway". It installs for your user only, without administrator rights. To update, install the new version on top: your session, settings and courses are kept.
 
 ### Linux only
 
