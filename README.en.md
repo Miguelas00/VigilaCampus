@@ -13,9 +13,9 @@ Everything is in the [latest release](https://github.com/Miguelas00/VigilaCampus
 
 | Use | What to download |
 |---|---|
-| **Windows only** | `Vigia-del-Campus-<version>-win-x64-Instalador.exe` |
-| **Linux only** | `Vigia-del-Campus-<version>-linux-x86_64.AppImage` (any distribution) or `vigia-del-campus-<version>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
-| **Windows and Linux on the same PC (dual boot)** | Both: the Windows installer and the Linux one, then [keep them in sync](#dual-boot-windows-and-linux-in-sync) |
+| **Windows only** | [`Vigia-del-Campus-<version>-win-x64-Instalador.exe`](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
+| **Linux only** | [`Vigia-del-Campus-<version>-linux-x86_64.AppImage`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (any distribution) or [`vigia-del-campus-<version>-1-x86_64.pkg.tar.zst`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Arch / Omarchy) |
+| **Windows and Linux on the same PC (dual boot)** | [Both installers](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Windows and Linux), then [keep them in sync](#dual-boot-windows-and-linux-in-sync) |
 | **24/7 in the cloud (no PC turned on)** | Free Ubuntu server (e.g. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — see [step-by-step guide](CLOUD.md) |
 
 ### Windows only
