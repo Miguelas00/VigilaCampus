@@ -7,18 +7,20 @@ No usa IA ni gasta tokens: funciona en local con tu propia sesión del campus, t
 
 ## Descargar e instalar
 
+[![Última versión](https://img.shields.io/github/v/release/Miguelas00/VigilaCampus?label=%C3%BAltima%20versi%C3%B3n&style=flat-square&color=3A7BD5&logo=github)](https://github.com/Miguelas00/VigilaCampus/releases/latest)
+
 Todo está en la [última versión de Releases](https://github.com/Miguelas00/VigilaCampus/releases/latest), en "Assets". Elige según lo que uses:
 
 | Uso | Qué descargar |
 |---|---|
-| **Solo Windows** | [`Vigia-del-Campus-<versión>-win-x64-Instalador.exe`](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
-| **Solo Linux** | [`Vigia-del-Campus-<versión>-linux-x86_64.AppImage`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (cualquier distribución) o [`vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst`](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Arch / Omarchy) |
+| **Solo Windows** | [Instalador de Windows (`.exe`)](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
+| **Solo Linux** | [AppImage (cualquier distribución)](https://github.com/Miguelas00/VigilaCampus/releases/latest) o [Paquete Arch / Omarchy (`.pkg.tar.zst`)](https://github.com/Miguelas00/VigilaCampus/releases/latest) |
 | **Windows y Linux en el mismo PC (arranque dual)** | [Los dos instaladores](https://github.com/Miguelas00/VigilaCampus/releases/latest) (Windows y Linux), y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
 | **En la nube 24/7 (sin encender tu PC)** | Servidor Ubuntu gratuito (p. ej. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — ver [guía paso a paso](NUBE.md) |
 
 ### Solo Windows
 
-Ejecuta `Vigia-del-Campus-<versión>-win-x64-Instalador.exe`. Como no está firmada, si aparece "Windows protegió su PC" pulsa "Más información" → "Ejecutar de todas formas". Se instala solo para tu usuario, sin permisos de administrador. Para actualizar, instala la versión nueva encima: conservas tu sesión, tus ajustes y tus asignaturas.
+Ejecuta el instalador `Vigia-del-Campus-*-win-x64-Instalador.exe`. Como no está firmada, si aparece "Windows protegió su PC" pulsa "Más información" → "Ejecutar de todas formas". Se instala solo para tu usuario, sin permisos de administrador. Para actualizar, instala la versión nueva encima: conservas tu sesión, tus ajustes y tus asignaturas.
 
 ### Solo Linux
 
