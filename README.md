@@ -14,6 +14,7 @@ Todo está en la [última versión de Releases](https://github.com/Miguelas00/Vi
 | **Solo Windows** | `Vigia-del-Campus-<versión>-win-x64-Instalador.exe` |
 | **Solo Linux** | `Vigia-del-Campus-<versión>-linux-x86_64.AppImage` (cualquier distribución) o `vigia-del-campus-<versión>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
 | **Windows y Linux en el mismo PC (arranque dual)** | Los dos: el instalador de Windows y el de Linux, y después [sincronízalos](#arranque-dual-windows-y-linux-sincronizados) |
+| **En la nube 24/7 (sin encender tu PC)** | Servidor Ubuntu gratuito (p. ej. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — ver [guía paso a paso](NUBE.md) |
 
 ### Solo Windows
 
@@ -39,6 +40,10 @@ Desde entonces, cada app deja en esa carpeta el archivo `vigia-sync.json` y al a
 - Se comparten la foto del campus, las novedades, los recordatorios y resúmenes ya enviados, "Marcar como leído" y los ajustes (asignaturas, cada cuánto revisar, silencio, recordatorios, chat de Telegram y tema de ntfy).
 - No se comparten la sesión del campus ni el código del bot de Telegram, porque cada sistema los cifra con su propia clave: inicia sesión y pega el código del bot una vez en cada sistema.
 - En Ajustes verás cuándo se guardó por última vez y si se recogió lo del otro sistema. Si algo falla (por ejemplo, la partición no está montada o es de solo lectura), sale ahí en rojo.
+
+### En la nube 24/7 (sin encender el ordenador)
+
+Si quieres recibir avisos y controlar la app desde Telegram las 24 horas sin dejar tu PC encendido, puedes montarla gratis en un servidor Ubuntu (por ejemplo con **Azure for Students** usando tu correo `@alu.uclm.es`). El script [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) instala y configura todo automáticamente con verificación SHA-256 y visor temporal solo por túnel SSH. Sigue la **[guía completa en `NUBE.md`](NUBE.md)**.
 
 ## Primeros pasos
 

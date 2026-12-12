@@ -16,6 +16,7 @@ Everything is in the [latest release](https://github.com/Miguelas00/VigilaCampus
 | **Windows only** | `Vigia-del-Campus-<version>-win-x64-Instalador.exe` |
 | **Linux only** | `Vigia-del-Campus-<version>-linux-x86_64.AppImage` (any distribution) or `vigia-del-campus-<version>-1-x86_64.pkg.tar.zst` (Arch / Omarchy) |
 | **Windows and Linux on the same PC (dual boot)** | Both: the Windows installer and the Linux one, then [keep them in sync](#dual-boot-windows-and-linux-in-sync) |
+| **24/7 in the cloud (no PC turned on)** | Free Ubuntu server (e.g. Azure for Students) + [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) — see [step-by-step guide](CLOUD.md) |
 
 ### Windows only
 
@@ -41,6 +42,10 @@ From then on, each app writes a `vigia-sync.json` file to that folder and, on st
 - Shared: the campus snapshot, updates, reminders and summaries already sent, "Marcar como leído" (*Mark as read*) and settings (courses, check interval, quiet hours, reminders, Telegram chat and ntfy topic).
 - Not shared: the campus session and the Telegram bot token, because each system encrypts them with its own key. Log in and paste the bot token once on each system.
 - Settings shows when it was last saved and whether the other system's data was picked up. If something goes wrong (for example, the partition is not mounted or is read-only), it shows up there in red.
+
+### 24/7 in the cloud (without keeping your PC on)
+
+If you want notifications and full Telegram remote control around the clock without keeping your computer turned on, you can host it for free on an Ubuntu VM (for example with **Azure for Students** using your `@alu.uclm.es` email). The [`scripts/instalar-nube.sh`](scripts/instalar-nube.sh) script sets everything up automatically with SHA-256 verification and a local-only SSH-tunneled viewer. Follow the **[full guide in `CLOUD.md`](CLOUD.md)**.
 
 ## Getting started
 
