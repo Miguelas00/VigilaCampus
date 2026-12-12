@@ -24,7 +24,9 @@ if ! command -v apt-get >/dev/null 2>&1; then
   exit 1
 fi
 
-TMP_DIR="$(mktemp -d)"
+mkdir -p "${APP_DIR}"
+chmod 700 "${APP_DIR}"
+TMP_DIR="$(mktemp -d "${APP_DIR}/.tmp.XXXXXX")"
 cleanup() { rm -rf "${TMP_DIR}"; }
 trap cleanup EXIT
 
@@ -76,7 +78,7 @@ curl -fsSL --proto '=https' --tlsv1.2 --max-time 30 \
   "https://api.github.com/repos/${REPO}/releases/latest" \
   -o "${RELEASE_JSON}"
 
-read -r TAG APPIMAGE_URL EXPECTED_SHA < <(python3 - "${RELEASE_JSON}" "${REPO}" << 'PYEOF'
+PARSED="$(python3 - "${RELEASE_JSON}" "${REPO}" << 'PYEOF'
 import json, re, sys
 
 with open(sys.argv[1], "r", encoding="utf-8") as f:
@@ -104,7 +106,8 @@ m = re.search(re.escape(name) + r"[^0-9a-fA-F]{1,20}([0-9a-fA-F]{64})", body)
 sha = m.group(1).lower() if m else "NONE"
 print(f"{tag} {url} {sha}")
 PYEOF
-)
+)"
+read -r TAG APPIMAGE_URL EXPECTED_SHA <<< "${PARSED}"
 
 echo "    Descargando Vigía del Campus ${TAG}…"
 APPIMAGE_FILE="${TMP_DIR}/vigia.AppImage"
@@ -129,9 +132,6 @@ if [[ ! -x "${TMP_DIR}/squashfs-root/vigia-del-campus" ]]; then
   echo "Error: no se encontró el ejecutable tras extraer el AppImage." >&2
   exit 1
 fi
-
-mkdir -p "${APP_DIR}"
-chmod 700 "${APP_DIR}"
 
 if systemctl --user is-active vigia.service >/dev/null 2>&1; then
   systemctl --user stop vigia.service
