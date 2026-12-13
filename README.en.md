@@ -2,8 +2,8 @@
 
 [Español](README.md) · **English**
 
-Desktop app for Windows and Linux that keeps an eye on the UCLM Virtual Campus and notifies you about new, removed or renamed course material, new or updated grades, forum announcements and upcoming deadlines.
-It uses no AI and spends no tokens: it runs locally with your own campus session, whether your campus is set to Spanish or English.
+App for **Windows, Linux, or 24/7 in the cloud** that keeps an eye on the UCLM Virtual Campus and notifies you about new, removed or renamed course material, new or updated grades, forum announcements and upcoming deadlines, with **full remote control via Telegram**.
+It uses no AI and spends no tokens: it runs with your own campus session (on your PC or on your own Linux server), whether your campus is set to Spanish or English.
 
 > **Note:** the app's interface is in Spanish. Below, button and menu names are given as they appear in the app, with an English translation next to them.
 
@@ -70,7 +70,7 @@ If you want notifications and full Telegram remote control around the clock with
 
 ## Privacy
 
-- Your session, settings and history are stored only on your computer (`%APPDATA%\Vigía del Campus` on Windows, `~/.config/Vigía del Campus` on Linux) and are kept when you uninstall.
+- Your session, settings and history are stored only on your computer — or on your own private server if you use cloud mode — (`%APPDATA%\Vigía del Campus` on Windows, `~/.config/Vigía del Campus` on Linux) and are kept when you uninstall.
 - The Telegram bot token is stored encrypted by the system (DPAPI on Windows, `gnome-keyring`/`libsecret` on Linux; on Linux without a keyring it is stored unencrypted). Don't share it: anyone with it can post as your bot.
 - With ntfy, notifications go through the public `ntfy.sh` server, and anyone who knows the topic name could read them. **Crear tema** generates a random, hard-to-guess one: don't share it.
 - Apart from the campus and Telegram/ntfy (if you enable them), it only connects to GitHub and Planea (UCLM) to read public data.
