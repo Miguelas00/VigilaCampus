@@ -2,8 +2,8 @@
 
 **Español** · [English](README.en.md)
 
-App de escritorio para Windows y Linux que revisa el Campus Virtual de la UCLM y te avisa de material nuevo, eliminado o renombrado, notas nuevas o cambiadas, avisos en los foros y entregas pendientes.
-No usa IA ni gasta tokens: funciona en local con tu propia sesión del campus, tanto en español como en inglés.
+App para **Windows, Linux o 24/7 en la nube** que revisa el Campus Virtual de la UCLM y te avisa de material nuevo, eliminado o renombrado, notas nuevas o cambiadas, avisos en los foros y entregas pendientes, con **control remoto completo desde Telegram**.
+No usa IA ni gasta tokens: funciona con tu propia sesión del campus (en tu PC o en tu propio servidor Linux), tanto en español como en inglés.
 
 ## Descargar e instalar
 
@@ -68,7 +68,7 @@ Si quieres recibir avisos y controlar la app desde Telegram las 24 horas sin dej
 
 ## Privacidad
 
-- Tu sesión, ajustes e historial se guardan solo en tu ordenador (`%APPDATA%\Vigía del Campus` en Windows, `~/.config/Vigía del Campus` en Linux) y se conservan al desinstalar.
+- Tu sesión, ajustes e historial se guardan solo en tu ordenador —o en tu propio servidor privado si usas el modo en la nube— (`%APPDATA%\Vigía del Campus` en Windows, `~/.config/Vigía del Campus` en Linux) y se conservan al desinstalar.
 - El código del bot de Telegram se guarda cifrado con el sistema (DPAPI en Windows, `gnome-keyring`/`libsecret` en Linux; en Linux sin llavero se guarda sin cifrar). No lo compartas: con él se puede escribir como tu bot.
 - En ntfy los avisos pasan por el servidor público `ntfy.sh` y cualquiera que conozca el nombre del tema podría leerlos. **Crear tema** genera uno aleatorio difícil de adivinar: no lo compartas.
 - Fuera del campus y de Telegram/ntfy (si los activas), solo se conecta a GitHub y a Planea (UCLM) para leer datos públicos.
