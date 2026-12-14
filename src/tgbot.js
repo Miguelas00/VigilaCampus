@@ -1,7 +1,7 @@
 // Comandos interactivos del bot de Telegram (sin dependencias externas).
 // Convierte comandos y ajustes remotos en respuestas HTML seguras.
 const { esc } = require('./diff');
-const { whenText, REMINDER_HOURS } = require('./deadlines');
+const { whenRange, REMINDER_HOURS } = require('./deadlines');
 
 const MAX_LEN = 3950; // margen por debajo del límite de 4000 caracteres de Telegram
 const INTERVALS = [15, 30, 60, 120, 180, 360];
@@ -71,7 +71,7 @@ function formatDeadlinesReply(deadlines, undated, now, base, query) {
   if (!all.length) return q ? `No hay entregas pendientes para "${esc(query.trim())}".` : 'No hay entregas pendientes.';
   const lines = [q ? `<b>Próximas entregas (${esc(query.trim())})</b>` : '<b>Próximas entregas</b>'];
   for (const d of all) {
-    const when = d.at ? whenText(d.at, now) : 'sin fecha';
+    const when = d.at ? whenRange(d.at, d.opensAt, now) : 'sin fecha';
     lines.push(`• ${link(d.name, d.path, base)} — ${esc(d.course)} (${esc(when)})`);
   }
   return joinLimit(lines);

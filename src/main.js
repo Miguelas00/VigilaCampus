@@ -21,7 +21,7 @@ const {
   formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 } = require('./tgbot');
 const {
-  pickDeadlines, dateChanges, dueReminders, whenText, weeklySummary, toGroups, undatedDeadlines,
+  pickDeadlines, dateChanges, dueReminders, whenRange, weeklySummary, toGroups, undatedDeadlines,
   isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
 } = require('./deadlines');
 
@@ -543,7 +543,7 @@ async function notifyDateChanges(changed, now) {
     state.reminded[r.deadline.id] = r.kinds;
   }
   const ref = quietNow() ? null : now; // si se guarda hasta mañana, fecha explícita para que "mañana" no quede desfasado
-  const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenText(d.at, ref)}` })));
+  const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenRange(d.at, d.opensAt, ref)}` })));
   const expiresAt = Math.max(...changed.map(d => d.at));
   await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega',
     formatMessage(groups), groups, { kind: 'deadline', expiresAt });
@@ -623,7 +623,7 @@ async function remindDeadlines(skipRefresh = false) {
     for (const r of due) state.reminded[r.deadline.id] = [...(state.reminded[r.deadline.id] || []), ...r.kinds];
     save();
     const ref = quietNow() ? null : now;
-    const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: vence ${whenText(r.deadline.at, ref)}` })));
+    const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: ${r.deadline.opensAt && r.deadline.opensAt > now ? whenRange(r.deadline.at, r.deadline.opensAt, ref) : `vence ${whenRange(r.deadline.at, r.deadline.opensAt, ref)}`}` })));
     const expiresAt = Math.max(...due.map(r => r.deadline.at));
     await notifyAll(due.length > 1 ? `Recordatorio: ${due.length} entregas` : 'Recordatorio de entrega',
       formatMessage(groups), groups, { kind: 'reminder', expiresAt });
@@ -647,7 +647,7 @@ async function sendWeeklySummary() {
     state.lastWeekly = w.key;
     save();
     if (!w.list.length) return;
-    const groups = toGroups(w.list.map(d => ({ deadline: d, text: `${d.name}: vence ${whenText(d.at, now)}` })));
+    const groups = toGroups(w.list.map(d => ({ deadline: d, text: `${d.name}: ${d.opensAt && d.opensAt > now ? whenRange(d.at, d.opensAt, now) : `vence ${whenRange(d.at, d.opensAt, now)}`}` })));
     await notifyAll(w.list.length > 1 ? `Resumen semanal: ${w.list.length} entregas` : 'Resumen semanal: 1 entrega',
       formatMessage(groups), groups, { kind: 'weekly' });
     save();
