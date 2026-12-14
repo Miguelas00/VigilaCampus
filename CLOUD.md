@@ -85,7 +85,7 @@ You will see the **Vigía del Campus** window:
 
 ## 4. Daily use and updates
 
-- **Remote control from your phone:** use `/estado`, `/revisar`, `/entregas`, `/notas`, `/horario`, `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas` and `/recordatorios` in Telegram.
+- **Remote control from your phone:** use `/estado`, `/revisar`, `/entregas`, `/notas`, `/evaluacion`, `/horario` (or `/horario semana`), `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas` and `/recordatorios` in Telegram.
 - **If the UCLM session expires:** the bot notifies you on Telegram. Repeat step 3 (`ver.sh`), log in again and close.
 - **Updating to a newer release:** SSH into the server and re-run `bash instalar-nube.sh`. Your session and settings are preserved.
 - **Check service status:**

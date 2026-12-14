@@ -17,7 +17,7 @@ const {
   COMMANDS, INTERVALS, parseCommand, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
   formatInterval, formatHour, formatReminderHours,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,
   formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 } = require('./tgbot');
 const {
@@ -837,7 +837,8 @@ async function handleTgCommand(text) {
   const { cmd, arg } = parsed;
   if (cmd === 'ayuda' || cmd === 'start') return replyTelegram(formatHelpReply());
   if (cmd === 'estado') return replyTelegram(formatStatusReply(state, nextCheckAt, Date.now()));
-  if (cmd === 'horario') return replyTelegram(formatScheduleReply(courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()), Date.now()));
+  if (cmd === 'horario') return replyTelegram(formatScheduleReply(courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()), Date.now(), arg));
+  if (cmd === 'evaluacion') return replyTelegram(formatEvaluationReply(courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()), arg));
   if (cmd === 'entregas') {
     const now = Date.now();
     const inCal = new Set(state.deadlines.map(d => d.path));
