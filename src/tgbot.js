@@ -10,7 +10,8 @@ const COMMANDS = [
   { command: 'revisar', description: 'Revisa el campus ahora (o una asignatura: /revisar redes)' },
   { command: 'entregas', description: 'Próximas entregas pendientes (opcional: /entregas redes)' },
   { command: 'notas', description: 'Calificaciones guardadas (opcional: /notas redes)' },
-  { command: 'horario', description: 'Clases de hoy y mañana y próximas fechas' },
+  { command: 'evaluacion', description: 'Cómo se evalúan las asignaturas (opcional: /evaluacion redes)' },
+  { command: 'horario', description: 'Horario de hoy/mañana, semana (/horario semana) o un día' },
   { command: 'estado', description: 'Estado de la vigilancia y de la sesión' },
   { command: 'historial', description: 'Últimas revisiones realizadas y su resultado' },
   { command: 'intervalo', description: 'Ver o cambiar cada cuánto revisa (ej. /intervalo 15)' },
@@ -105,11 +106,58 @@ function formatGradesReply(snapshot, knownCourses, watchedIds, base, query) {
 }
 
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-function formatScheduleReply(courseInfo, now) {
+const WEEKDAY_MAP = {
+  lunes: 1, lun: 1,
+  martes: 2, mar: 2,
+  miercoles: 3, mie: 3,
+  jueves: 4, jue: 4,
+  viernes: 5, vie: 5,
+};
+
+function formatDaySlots(lines, title, dayObj, label) {
+  lines.push('');
+  lines.push(`<b>${esc(title)}</b>`);
+  if (!dayObj || !dayObj.slots.length) {
+    lines.push('• Sin clases.');
+    return;
+  }
+  for (const s of dayObj.slots) {
+    const room = s.room ? ` · aula ${s.room}` : '';
+    lines.push(`• ${esc(s.from)}–${esc(s.to)} ${esc(label(s.course))} (${esc(s.kind)}${esc(room)})`);
+  }
+}
+
+function formatScheduleReply(courseInfo, now, arg = '') {
   if (!courseInfo || !courseInfo.hasCalendar) return 'No hay horario ni fechas cargadas en "Mi curso".';
   const courses = courseInfo.courses || {};
   const label = id => (courses[id] && (courses[id].short || courses[id].name)) || String(id || '');
   const week = Array.isArray(courseInfo.week) ? courseInfo.week : [];
+  const q = norm(arg);
+
+  if (q) {
+    if (/^(?:semana|semanal|todo|completa)$/.test(q)) {
+      const lines = ['<b>Horario semanal</b>'];
+      for (let wd = 1; wd <= 5; wd++) {
+        formatDaySlots(lines, DAYS[wd], week.find(w => w.day === wd), label);
+      }
+      return joinLimit(lines);
+    }
+    if (WEEKDAY_MAP[q]) {
+      const wd = WEEKDAY_MAP[q];
+      const lines = [`<b>Horario del ${DAYS[wd].toLowerCase()}</b>`];
+      const dayObj = week.find(w => w.day === wd);
+      if (!dayObj || !dayObj.slots.length) lines.push('• Sin clases.');
+      else {
+        for (const s of dayObj.slots) {
+          const room = s.room ? ` · aula ${s.room}` : '';
+          lines.push(`• ${esc(s.from)}–${esc(s.to)} ${esc(label(s.course))} (${esc(s.kind)}${esc(room)})`);
+        }
+      }
+      return joinLimit(lines);
+    }
+    return 'Opción no válida. Usa <code>/horario</code> (hoy y mañana), <code>/horario semana</code> o un día (<code>/horario lunes</code>…<code>viernes</code>).';
+  }
+
   const d0 = new Date(now);
   const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
   const lines = ['<b>Horario y próximas fechas</b>'];
@@ -117,16 +165,7 @@ function formatScheduleReply(courseInfo, now) {
   for (const [tag, dt] of [['Hoy', d0], ['Mañana', d1]]) {
     const wd = dt.getDay(); // 1 = lunes .. 5 = viernes
     const dayObj = wd >= 1 && wd <= 5 ? week.find(w => w.day === wd) : null;
-    lines.push('');
-    lines.push(`<b>${tag} (${DAYS[wd]})</b>`);
-    if (!dayObj || !dayObj.slots.length) {
-      lines.push('• Sin clases.');
-    } else {
-      for (const s of dayObj.slots) {
-        const room = s.room ? ` · aula ${s.room}` : '';
-        lines.push(`• ${esc(s.from)}–${esc(s.to)} ${esc(label(s.course))} (${esc(s.kind)}${esc(room)})`);
-      }
-    }
+    formatDaySlots(lines, `${tag} (${DAYS[wd]})`, dayObj, label);
   }
 
   const dates = (Array.isArray(courseInfo.dates) ? courseInfo.dates : []).slice(0, 6);
@@ -139,6 +178,65 @@ function formatScheduleReply(courseInfo, now) {
       const courseTag = e.course ? `[${esc(label(e.course))}] ` : '';
       lines.push(`• ${esc(dayStr + timeStr)} — ${courseTag}${esc(e.text)}`);
     }
+  }
+  return joinLimit(lines);
+}
+
+function formatEvaluationReply(courseInfo, query = '') {
+  const evalMap = courseInfo && courseInfo.evaluation && typeof courseInfo.evaluation === 'object' ? courseInfo.evaluation : null;
+  const ids = evalMap ? Object.keys(evalMap) : [];
+  if (!ids.length) return 'Todavía no hay datos de evaluación cargados en "Mi curso".';
+  const meta = (courseInfo && courseInfo.courses) || {};
+  let list = ids.map(id => {
+    const c = meta[id] || {};
+    const name = c.name || c.short || id;
+    const searchName = c.short && c.name ? `${c.short} ${c.name}` : name;
+    return { id, name, short: c.short || '', searchName };
+  });
+
+  const q = norm(query);
+  if (q) {
+    const byName = matchCourses(list.map(c => ({ ...c, name: c.searchName })), query);
+    const byId = new Set(byName.map(c => c.id));
+    list = list.filter(c => byId.has(c.id));
+    if (!list.length) return `No encuentro evaluación para "${esc(query.trim())}".`;
+  }
+
+  const detailed = Boolean(q) && list.length === 1;
+  const lines = [detailed ? `<b>Evaluación — ${esc(list[0].name)}</b>` : '<b>Cómo se evalúan tus asignaturas</b>'];
+
+  for (const c of list) {
+    const ev = evalMap[c.id] || {};
+    const parts = Array.isArray(ev.parts) ? ev.parts : [];
+    const criteria = Array.isArray(ev.criteria) ? ev.criteria : [];
+    const notes = Array.isArray(ev.notes) ? ev.notes : [];
+    if (!detailed) {
+      lines.push('');
+      lines.push(`<b>${esc(c.name)}</b>`);
+    }
+    if (parts.length) {
+      for (const p of parts) {
+        const w = p.weight != null && p.weight !== '' ? `: <b>${esc(String(p.weight).includes('%') ? p.weight : `${p.weight} %`)}</b>` : '';
+        const extra = detailed && p.text ? ` — ${esc(p.text)}` : (p.min ? ` (mín. ${esc(p.min)})` : '');
+        lines.push(`• ${esc(p.name)}${w}${extra}`);
+      }
+    } else {
+      lines.push('• Sin desglose de porcentajes.');
+    }
+    if (detailed && criteria.length) {
+      lines.push('');
+      lines.push('<b>Criterios de la guía</b>');
+      for (const line of criteria.slice(0, 8)) lines.push(`• ${esc(line)}`);
+    }
+    if (detailed && notes.length) {
+      lines.push('');
+      lines.push('<b>Notas</b>');
+      for (const note of notes.slice(0, 6)) lines.push(`• ${esc(note)}`);
+    }
+  }
+  if (!detailed) {
+    lines.push('');
+    lines.push('<i>Usa /evaluacion &lt;asignatura&gt; para ver los criterios y detalles.</i>');
   }
   return joinLimit(lines);
 }
@@ -313,6 +411,6 @@ module.exports = {
   COMMANDS, INTERVALS, parseCommand, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
   formatInterval, formatHour, formatReminderHours,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,
   formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 };

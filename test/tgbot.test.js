@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const {
   COMMANDS, parseCommand, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
-  formatDeadlinesReply, formatGradesReply, formatScheduleReply, formatStatusReply,
+  formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,
   formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
 } = require('../src/tgbot');
 
@@ -99,6 +99,65 @@ test('formatScheduleReply muestra clases de hoy, mañana y próximas fechas', ()
   assert.match(out, /\[TC\] Examen &lt;P4&gt;/);
 
   assert.match(formatScheduleReply(null, now), /No hay horario/);
+
+  const weekOut = formatScheduleReply(courseInfo, now, 'semana');
+  assert.match(weekOut, /Horario semanal/);
+  assert.match(weekOut, /<b>Lunes<\/b>\n• Sin clases\./);
+  assert.match(weekOut, /<b>Jueves<\/b>\n• 09:00–10:30 RC1/);
+  assert.match(weekOut, /<b>Viernes<\/b>\n• 11:00–12:30 TC/);
+
+  const dayOut = formatScheduleReply(courseInfo, now, 'jueves');
+  assert.match(dayOut, /Horario del jueves/);
+  assert.match(dayOut, /09:00–10:30 RC1/);
+  assert.ok(!dayOut.includes('11:00–12:30 TC'));
+
+  assert.match(formatScheduleReply(courseInfo, now, 'sabado'), /Opción no válida/);
+});
+
+test('formatEvaluationReply muestra resumen de todas o detalle con criterios de una asignatura', () => {
+  const courseInfo = {
+    courses: {
+      1: { short: 'RC1', name: 'Redes de Comunicaciones I' },
+      2: { short: 'TC', name: 'Teoría & Comunicación' },
+    },
+    evaluation: {
+      1: {
+        parts: [
+          { name: 'Prueba final', weight: 50, text: 'Examen escrito' },
+          { name: 'Prácticas <lab>', weight: '30%', text: 'Asistencia obligatoria' },
+        ],
+        criteria: ['Nota mínima 4/10 en el examen', 'Prácticas recuperables'],
+        notes: ['Parcial voluntario en noviembre'],
+      },
+      2: {
+        parts: [{ name: 'Examen', weight: 60, min: '4,5' }],
+        criteria: [],
+        notes: [],
+      },
+    },
+  };
+
+  const all = formatEvaluationReply(courseInfo, '');
+  assert.match(all, /Cómo se evalúan tus asignaturas/);
+  assert.match(all, /Redes de Comunicaciones I/);
+  assert.match(all, /Prueba final: <b>50 %<\/b>/);
+  assert.match(all, /Prácticas &lt;lab&gt;: <b>30%<\/b>/);
+  assert.match(all, /Teoría &amp; Comunicación/);
+  assert.match(all, /mín\. 4,5/);
+
+  const detail = formatEvaluationReply(courseInfo, 'redes');
+  assert.match(detail, /Evaluación — Redes de Comunicaciones I/);
+  assert.match(detail, /Examen escrito/);
+  assert.match(detail, /Criterios de la guía/);
+  assert.match(detail, /Nota mínima 4\/10/);
+  assert.match(detail, /Parcial voluntario/);
+  assert.ok(!detail.includes('Teoría &amp; Comunicación'));
+
+  const byShort = formatEvaluationReply(courseInfo, 'tc');
+  assert.match(byShort, /Evaluación — Teoría &amp; Comunicación/);
+
+  assert.match(formatEvaluationReply(courseInfo, 'quimica'), /No encuentro evaluación/);
+  assert.match(formatEvaluationReply(null, ''), /Todavía no hay datos de evaluación/);
 });
 
 test('formatStatusReply y formatHelpReply generan respuestas claras y seguras', () => {

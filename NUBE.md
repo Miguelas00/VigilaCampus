@@ -85,7 +85,7 @@ Verás la ventana de **Vigía del Campus**:
 
 ## 4. Uso diario y actualizaciones
 
-- **Control desde el móvil:** ya no necesitas abrir el ordenador. En Telegram puedes usar `/estado`, `/revisar`, `/entregas`, `/notas`, `/horario`, `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas` y `/recordatorios`.
+- **Control desde el móvil:** ya no necesitas abrir el ordenador. En Telegram puedes usar `/estado`, `/revisar`, `/entregas`, `/notas`, `/evaluacion`, `/horario` (o `/horario semana`), `/historial`, `/intervalo`, `/pausar`, `/reanudar`, `/silencio`, `/asignaturas` y `/recordatorios`.
 - **Si caduca la sesión de la UCLM:** el bot te avisará por Telegram. Repite el paso 3 (`ver.sh`), inicia sesión de nuevo y cierra.
 - **Actualizar a una versión nueva:** conéctate por SSH y vuelve a ejecutar `bash instalar-nube.sh`. Conserva tu sesión y todos tus ajustes.
 - **Comprobar que está corriendo:**
