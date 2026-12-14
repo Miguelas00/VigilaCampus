@@ -553,7 +553,7 @@ async function notifyDateChanges(changed, now) {
 async function applyDeadlines(events) {
   const now = Date.now();
   deadlinesFreshAt = now;
-  const fresh = pickDeadlines(events, state.config.courses || [], CAMPUS);
+  const fresh = pickDeadlines(events, state.config.courses || [], CAMPUS, now);
   const changed = dateChanges(state.deadlines, fresh, now);
   state.deadlines = fresh;
   // Se olvidan los recordatorios de lo que ya no está (las tareas con fecha en la descripción siguen)

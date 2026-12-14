@@ -16,18 +16,26 @@ function reminderHoursFromKey(k) {
 const isUrgentReminder = k => reminderHoursFromKey(k) <= 3;
 
 // De los eventos del calendario, solo las entregas de las asignaturas vigiladas.
-// "Vencimiento de X" / "X is due" / "Cierre de X" se queda en "X". path es la página de la tarea dentro del campus.
-function pickDeadlines(events, courseIds, campus) {
+// "Vencimiento de X" / "X is due" / "Cierre de X" / "Se cierra X" se queda en "X".
+// Un cuestionario (quiz) con evento "open" en el futuro todavía no ha abierto: aunque Moodle devuelva
+// actionable=false, no puede estar ya entregado (done = false).
+function pickDeadlines(events, courseIds, campus, now = Date.now()) {
+  const notOpenYet = new Set(
+    events
+      .filter(e => e && e.module === 'quiz' && e.type === 'open' && e.url && e.at > now)
+      .map(e => e.url),
+  );
   return events
     .filter(e => ['assign', 'quiz'].includes(e.module) && ['due', 'close'].includes(e.type) && courseIds.includes(e.courseId))
     .map(e => {
       let path = '';
       try { const u = new URL(e.url); if (u.origin === campus) path = u.pathname + u.search; } catch { /* sin enlace */ }
       const name = e.name
-        .replace(/^(Vencimiento|Cierre) de\s+/i, '')
+        .replace(/^(Vencimiento|Cierre) de\s+|^Se cierra\s+/i, '')
         .replace(/\s+(is due|se cierra|closes)$/i, '')
         .trim();
-      return { id: e.id, name, course: e.course, courseId: e.courseId, path, at: e.at, done: e.done };
+      const done = e.module === 'quiz' && notOpenYet.has(e.url) ? false : Boolean(e.done);
+      return { id: e.id, name, course: e.course, courseId: e.courseId, path, at: e.at, done };
     })
     .sort((a, b) => a.at - b.at);
 }

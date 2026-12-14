@@ -32,6 +32,22 @@ test('solo entregas de las asignaturas vigiladas, con nombre limpio y enlace', (
   assert.strictEqual(list[6].name, 'Test 4');
 });
 
+test('cuestionario futuro (con evento open aún no abierto) no se marca como entregado y limpia "Se cierra"', () => {
+  const now = at(14, 23, 0);
+  const quizUrl = `${CAMPUS}/mod/quiz/view.php?id=1493241`;
+  const doneQuizUrl = `${CAMPUS}/mod/quiz/view.php?id=1493242`;
+  const list = pickDeadlines([
+    ev({ id: '10', name: 'Se abre Evaluación de la práctica 5 T2', module: 'quiz', type: 'open', at: at(16, 11, 0), url: quizUrl, done: true }),
+    ev({ id: '11', name: 'Se cierra Evaluación de la práctica 5 T2', module: 'quiz', type: 'close', at: at(16, 11, 45), url: quizUrl, done: true }),
+    ev({ id: '12', name: 'Se cierra Evaluación ya hecha', module: 'quiz', type: 'close', at: at(16, 12, 0), url: doneQuizUrl, done: true }),
+  ], ['22484'], CAMPUS, now);
+  assert.strictEqual(list.length, 2);
+  assert.strictEqual(list[0].name, 'Evaluación de la práctica 5 T2');
+  assert.strictEqual(list[0].done, false);
+  assert.strictEqual(list[1].name, 'Evaluación ya hecha');
+  assert.strictEqual(list[1].done, true);
+});
+
 test('cambio de fecha: solo de lo ya conocido, pendiente y sin vencer', () => {
   const now = at(2, 12);
   const old = [{ id: '1', at: at(12, 23) }, { id: '2', at: at(5, 23) }, { id: '3', at: at(6, 23) }];
