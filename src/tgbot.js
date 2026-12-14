@@ -224,9 +224,15 @@ function formatEvaluationReply(courseInfo, query = '') {
       lines.push('• Sin desglose de porcentajes.');
     }
     if (detailed && criteria.length) {
-      lines.push('');
-      lines.push('<b>Criterios de la guía</b>');
-      for (const line of criteria.slice(0, 8)) lines.push(`• ${esc(line)}`);
+      for (const sec of criteria) {
+        if (typeof sec === 'string') {
+          lines.push(`• ${esc(sec)}`);
+        } else if (sec && Array.isArray(sec.lines) && sec.lines.length) {
+          lines.push('');
+          lines.push(`<b>${esc(sec.title || 'Criterios de la guía')}</b>`);
+          for (const line of sec.lines.slice(0, 8)) lines.push(`• ${esc(line)}`);
+        }
+      }
     }
     if (detailed && notes.length) {
       lines.push('');

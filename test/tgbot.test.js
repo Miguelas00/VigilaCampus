@@ -126,7 +126,9 @@ test('formatEvaluationReply muestra resumen de todas o detalle con criterios de 
           { name: 'Prueba final', weight: 50, text: 'Examen escrito' },
           { name: 'Prácticas <lab>', weight: '30%', text: 'Asistencia obligatoria' },
         ],
-        criteria: ['Nota mínima 4/10 en el examen', 'Prácticas recuperables'],
+        criteria: [
+          { title: 'Para aprobar', lines: ['Nota mínima 4/10 en el examen', 'Prácticas recuperables'] },
+        ],
         notes: ['Parcial voluntario en noviembre'],
       },
       2: {
@@ -148,7 +150,7 @@ test('formatEvaluationReply muestra resumen de todas o detalle con criterios de 
   const detail = formatEvaluationReply(courseInfo, 'redes');
   assert.match(detail, /Evaluación — Redes de Comunicaciones I/);
   assert.match(detail, /Examen escrito/);
-  assert.match(detail, /Criterios de la guía/);
+  assert.match(detail, /<b>Para aprobar<\/b>/);
   assert.match(detail, /Nota mínima 4\/10/);
   assert.match(detail, /Parcial voluntario/);
   assert.ok(!detail.includes('Teoría &amp; Comunicación'));
