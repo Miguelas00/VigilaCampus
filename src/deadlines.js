@@ -20,11 +20,12 @@ const isUrgentReminder = k => reminderHoursFromKey(k) <= 3;
 // Un cuestionario (quiz) con evento "open" en el futuro todavía no ha abierto: aunque Moodle devuelva
 // actionable=false, no puede estar ya entregado (done = false).
 function pickDeadlines(events, courseIds, campus, now = Date.now()) {
-  const notOpenYet = new Set(
-    events
-      .filter(e => e && e.module === 'quiz' && e.type === 'open' && e.url && e.at > now)
-      .map(e => e.url),
-  );
+  const openByUrl = new Map();
+  for (const e of events) {
+    if (e && e.module === 'quiz' && e.type === 'open' && e.url && Number.isFinite(e.at)) {
+      openByUrl.set(e.url, e.at);
+    }
+  }
   return events
     .filter(e => ['assign', 'quiz'].includes(e.module) && ['due', 'close'].includes(e.type) && courseIds.includes(e.courseId))
     .map(e => {
@@ -34,8 +35,10 @@ function pickDeadlines(events, courseIds, campus, now = Date.now()) {
         .replace(/^(Vencimiento|Cierre) de\s+|^Se cierra\s+/i, '')
         .replace(/\s+(is due|se cierra|closes)$/i, '')
         .trim();
-      const done = e.module === 'quiz' && notOpenYet.has(e.url) ? false : Boolean(e.done);
-      return { id: e.id, name, course: e.course, courseId: e.courseId, path, at: e.at, done };
+      const rawOpen = e.module === 'quiz' ? openByUrl.get(e.url) : undefined;
+      const opensAt = rawOpen != null && rawOpen < e.at ? rawOpen : undefined;
+      const done = opensAt != null && opensAt > now ? false : Boolean(e.done);
+      return { id: e.id, name, course: e.course, courseId: e.courseId, path, at: e.at, ...(opensAt != null && { opensAt }), done };
     })
     .sort((a, b) => a.at - b.at);
 }
@@ -86,6 +89,18 @@ function whenText(at, now) {
     if (day(at) === tomorrow.toDateString()) return `mañana a las ${hour}`;
   }
   return `el ${d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })} a las ${hour}`;
+}
+
+// Para cuestionarios que aún no han abierto, muestra inicio y fin ("el mié, 16 dic de 11:00 a 11:45"
+// si es el mismo día, o "abre … · cierra …" si abre otro día). En el resto, equivale a whenText.
+function whenRange(at, opensAt, now) {
+  if (!opensAt || opensAt >= at || (now != null && opensAt <= now)) return whenText(at, now);
+  const dOpen = new Date(opensAt), dClose = new Date(at);
+  const hm = d => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (dOpen.toDateString() === dClose.toDateString()) {
+    return whenText(at, now).replace(/ a las \d{1,2}:\d{2}$/, ` de ${hm(dOpen)} a ${hm(dClose)}`);
+  }
+  return `abre ${whenText(opensAt, now)} · cierra ${whenText(at, now)}`;
 }
 
 // Ventana del resumen semanal: domingo desde las 18:00, o lunes antes de las 15:00 (si el domingo estuvo apagado el PC).
@@ -166,6 +181,6 @@ function undatedDeadlines(snapshot, now) {
 }
 
 module.exports = {
-  pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, dateInName, dateInText, undatedDeadlines,
+  pickDeadlines, dateChanges, sendTime, dueReminders, whenText, whenRange, weeklySummary, toGroups, dateInName, dateInText, undatedDeadlines,
   reminderKey, isUrgentReminder, DEFAULT_REMINDERS, REMINDER_HOURS,
 };

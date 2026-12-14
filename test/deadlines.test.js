@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, weeklySummary, toGroups, reminderKey, isUrgentReminder, dateInName, dateInText, undatedDeadlines } = require('../src/deadlines');
+const { pickDeadlines, dateChanges, sendTime, dueReminders, whenText, whenRange, weeklySummary, toGroups, reminderKey, isUrgentReminder, dateInName, dateInText, undatedDeadlines } = require('../src/deadlines');
 
 const CAMPUS = 'https://campusvirtual.uclm.es';
 const H = 3600000;
@@ -44,8 +44,15 @@ test('cuestionario futuro (con evento open aún no abierto) no se marca como ent
   assert.strictEqual(list.length, 2);
   assert.strictEqual(list[0].name, 'Evaluación de la práctica 5 T2');
   assert.strictEqual(list[0].done, false);
+  assert.strictEqual(list[0].opensAt, at(16, 11, 0));
   assert.strictEqual(list[1].name, 'Evaluación ya hecha');
   assert.strictEqual(list[1].done, true);
+  assert.strictEqual(list[1].opensAt, undefined);
+
+  assert.match(whenRange(at(16, 11, 45), at(16, 11, 0), now), /de 11:00 a 11:45$/);
+  assert.strictEqual(whenRange(at(15, 11, 45), at(15, 11, 0), now), 'mañana de 11:00 a 11:45');
+  assert.match(whenRange(at(16, 11, 45), at(15, 9, 0), now), /^abre mañana a las 9:00 · cierra /);
+  assert.strictEqual(whenRange(at(16, 11, 45), at(14, 9, 0), now), whenText(at(16, 11, 45), now)); // ya abrió
 });
 
 test('cambio de fecha: solo de lo ya conocido, pendiente y sin vencer', () => {
