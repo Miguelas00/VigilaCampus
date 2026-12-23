@@ -17,7 +17,7 @@ This guide explains how to run **Vigía del Campus** 24/7 on a free Linux server
 2. Under **Basics**:
    - **Region:** `Spain Central` (Madrid).
    - **Image:** `Ubuntu Server 24.04 LTS - x64 Gen2`.
-   - **Size:** `Standard_B2ts_v2` (2 vCPUs, 1 GiB RAM; covered by the 750 free hours/month).
+   - **Size:** `Standard_B2ats_v2` (2 vCPUs, 1 GiB RAM; covered by the 750 free hours/month).
    - **Authentication:** SSH public key (let Azure generate the key pair and download the `.pem` file).
    - **Public inbound ports:** allow **only `SSH (22)`**. Do not open any other port.
 3. Under **Disks:** keep the 30 GiB Standard SSD with **"Delete with VM"** checked.

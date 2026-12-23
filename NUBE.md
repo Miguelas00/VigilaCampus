@@ -17,7 +17,7 @@ Esta guía explica cómo dejar **Vigía del Campus** funcionando las 24 horas en
 2. En **Aspectos básicos**:
    - **Región:** `Spain Central` (Madrid).
    - **Imagen:** `Ubuntu Server 24.04 LTS - x64 Gen2`.
-   - **Tamaño:** `Standard_B2ts_v2` (2 vCPUs, 1 GiB de RAM; entra en las 750 h/mes gratuitas).
+   - **Tamaño:** `Standard_B2ats_v2` (2 vCPUs, 1 GiB de RAM; entra en las 750 h/mes gratuitas).
    - **Autenticación:** clave pública SSH (deja que Azure genere el par de claves y descarga el archivo `.pem` al crearla).
    - **Puertos de entrada públicos:** deja **solo `SSH (22)`**. No abras ningún otro puerto.
 3. En **Discos:** deja el disco estándar de 30 GiB con **"Eliminar con máquina virtual"** marcado.
