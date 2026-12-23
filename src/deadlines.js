@@ -149,7 +149,8 @@ function dateInName(name) {
 }
 
 // Fecha escrita en la descripción de la tarea: "9 de diciembre de 2026 a las 8:00", "17 de junio de 2027 a las 8:00".
-// Sin año, el de now (o el siguiente si ya pasó hace más de 2 meses). Sin hora, 23:59.
+// Sin año, el que toca en el curso académico de now (de agosto a julio): en enero, "22 de diciembre" es el que ya pasó.
+// Sin hora, 23:59.
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 function dateInText(text, now = Date.now()) {
   const m = String(text || '').toLowerCase()
@@ -157,8 +158,9 @@ function dateInText(text, now = Date.now()) {
   if (!m) return null;
   const month = MONTHS.indexOf(m[2] === 'setiembre' ? 'septiembre' : m[2]);
   const make = y => new Date(y, month, +m[1], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59);
-  let d = make(m[3] ? +m[3] : new Date(now).getFullYear());
-  if (!m[3] && d.getTime() < now - 60 * 864e5) d = make(d.getFullYear() + 1);
+  const AUG = 7, today = new Date(now);
+  const start = today.getFullYear() - (today.getMonth() < AUG ? 1 : 0); // año en que empezó el curso
+  const d = make(m[3] ? +m[3] : start + (month < AUG ? 1 : 0));
   const validTime = !m[4] || (+m[4] < 24 && +m[5] < 60);
   return d.getDate() === +m[1] && validTime ? d.getTime() : null;
 }

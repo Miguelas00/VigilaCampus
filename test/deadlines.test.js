@@ -208,3 +208,12 @@ test('fecha escrita en la descripción de la tarea (como en Teoría de la Comuni
   assert.deepStrictEqual(undatedDeadlines(snap, now).map(d => [d.id, d.at, d.from]),
     [['m1', at(9, 8, 0), 'desc'], ['m3', at(16, 23, 59), 'name']]);
 });
+test('dateInText sin año usa el curso académico: en enero, "22 de diciembre" ya pasó', () => {
+  const year = (text, y, m) => new Date(dateInText(text, new Date(y, m, 2, 10).getTime())).getFullYear();
+  for (const m of [0, 2, 5]) assert.strictEqual(year('22 de diciembre a las 23:50', 2027, m), 2026);
+  assert.strictEqual(year('22 de diciembre', 2026, 9), 2026);
+  assert.strictEqual(year('15 de enero', 2026, 11), 2027);
+  assert.strictEqual(year('17 de junio', 2026, 8), 2027);
+  assert.strictEqual(year('17 de junio', 2027, 4), 2027);
+  assert.strictEqual(year('22 de diciembre de 2025', 2027, 0), 2025);
+});

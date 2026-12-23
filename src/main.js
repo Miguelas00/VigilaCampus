@@ -277,25 +277,38 @@ const pushChannels = () => (state.config.ntfyTopic ? 1 : 0) + (state.config.tgTo
 
 const quietNow = () => isQuiet(new Date().getHours(), state.config.quietFrom, state.config.quietTo);
 
-// El escritorio avisa siempre; al móvil, en el horario de silencio, se guarda para enviarlo al acabar
-async function notifyAll(title, message, groups, opts = {}) {
+// Guarda un aviso para el móvil; flushPending() lo envía después (como mucho los 100 últimos)
+function keepPending(item) {
+  state.pending.push({ ...item, savedAt: Date.now() });
+  if (state.pending.length > 100) state.pending = state.pending.slice(-100);
+}
+
+// El escritorio avisa siempre; al móvil, en el horario de silencio, se guarda para enviarlo al acabar. También se
+// guarda (failed) si no llega a ningún canal, para reintentarlo. lateGroups: los mismos cambios con la fecha explícita,
+// porque "hoy" o "mañana" pueden dejar de ser verdad mientras espera.
+async function notifyAll(title, message, groups, { lateGroups, ...opts } = {}) {
   desktopNotify(title, message.slice(0, 250), singlePath(groups));
-  if (quietNow()) {
-    if (pushChannels()) state.pending.push({ title, message, groups, ...opts });
-  } else {
-    await sendPush(title, message, groups);
+  if (!pushChannels()) return;
+  if (quietNow()) { keepPending({ title, message, groups, ...opts }); return; }
+  const errors = await sendPush(title, message, groups);
+  if (errors.length && errors.length === pushChannels()) {
+    keepPending({ title, message: lateGroups ? formatMessage(lateGroups) : message, groups: lateGroups || groups, ...opts, failed: true });
   }
 }
 
-// Al acabar el silencio envía lo guardado: las novedades del campus juntas en un aviso, y el resto aparte
+// Al acabar el silencio (o al volver la conexión) envía lo guardado, salvo en pausa: las novedades del campus juntas en un aviso, y el resto aparte
 // (recordatorios ya vencidos se descartan). Si un envío no llega a ningún canal (sin conexión), se mantiene
 // en state.pending y se reintenta a los 5 min. Solo se quita de state.pending tras enviarse (así un cierre
 // brusco a mitad de envío no pierde avisos pendientes).
 let flushing = false;
 async function flushPending() {
-  if (flushing || !state.pending.length || quietNow()) return;
+  if (flushing || !state.pending.length || quietNow() || state.config.paused) return;
   flushing = true;
+  // Lo que lleva 3 días sin poder enviarse (p. ej. bot borrado) se deja: las novedades siguen en la ventana
+  const before = state.pending.length;
+  state.pending = state.pending.filter(i => !(i.failed && Date.now() - i.savedAt > 3 * 864e5));
   const batch = state.pending.slice();
+  const retry = i => { i.failed = true; i.savedAt = i.savedAt || Date.now(); };
   const done = new Set();
   const errBefore = state.lastError;
   const lost = errors => errors.length > 0 && errors.length === pushChannels();
@@ -305,8 +318,8 @@ async function flushPending() {
     const groups = news.flatMap(i => i.groups);
     if (groups.length) {
       const total = groups.reduce((n, g) => n + g.changes.length, 0);
-      const errors = await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (durante el silencio)`, '', groups);
-      if (!lost(errors)) news.forEach(i => done.add(i));
+      const errors = await sendPush(`Campus: ${total} novedad${total > 1 ? 'es' : ''} (${news.some(i => i.failed) ? 'con retraso' : 'durante el silencio'})`, '', groups);
+      news.forEach(i => (lost(errors) ? retry(i) : done.add(i)));
     } else {
       news.forEach(i => done.add(i));
     }
@@ -314,12 +327,13 @@ async function flushPending() {
     for (const i of batch) {
       if (isNews(i)) continue;
       if (i.expiresAt && i.expiresAt <= now) { done.add(i); continue; } // entrega ya vencida durante el silencio
-      if (!lost(await sendPush(i.title, i.message, i.groups))) done.add(i);
+      if (lost(await sendPush(i.title, i.message, i.groups))) retry(i);
+      else done.add(i);
     }
   } finally {
     if (done.size) state.pending = state.pending.filter(i => !done.has(i));
     flushing = false;
-    if (done.size || state.lastError !== errBefore) save();
+    if (done.size || state.pending.length !== before || state.lastError !== errBefore) save();
   }
 }
 
@@ -547,10 +561,11 @@ async function notifyDateChanges(changed, now) {
     state.reminded[r.deadline.id] = r.kinds;
   }
   const ref = quietNow() ? null : now; // si se guarda hasta mañana, fecha explícita para que "mañana" no quede desfasado
-  const groups = toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenRange(d.at, d.opensAt, ref)}` })));
+  const groupsAt = t => toGroups(changed.map(d => ({ deadline: d, text: `${d.name}: cambia la fecha, ahora vence ${whenRange(d.at, d.opensAt, t)}` })));
+  const groups = groupsAt(ref);
   const expiresAt = Math.max(...changed.map(d => d.at));
   await notifyAll(changed.length > 1 ? `Cambian ${changed.length} fechas de entrega` : 'Cambia una fecha de entrega',
-    formatMessage(groups), groups, { kind: 'deadline', expiresAt });
+    formatMessage(groups), groups, { kind: 'deadline', expiresAt, lateGroups: groupsAt(null) });
 }
 
 // Actualiza state.deadlines con los eventos leídos del calendario y avisa si cambia alguna fecha.
@@ -627,10 +642,11 @@ async function remindDeadlines(skipRefresh = false) {
     for (const r of due) state.reminded[r.deadline.id] = [...(state.reminded[r.deadline.id] || []), ...r.kinds];
     save();
     const ref = quietNow() ? null : now;
-    const groups = toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: ${r.deadline.opensAt && r.deadline.opensAt > now ? whenRange(r.deadline.at, r.deadline.opensAt, ref) : `vence ${whenRange(r.deadline.at, r.deadline.opensAt, ref)}`}` })));
+    const groupsAt = t => toGroups(due.map(r => ({ deadline: r.deadline, text: `${r.deadline.name}: ${r.deadline.opensAt && r.deadline.opensAt > now ? whenRange(r.deadline.at, r.deadline.opensAt, t) : `vence ${whenRange(r.deadline.at, r.deadline.opensAt, t)}`}` })));
+    const groups = groupsAt(ref);
     const expiresAt = Math.max(...due.map(r => r.deadline.at));
     await notifyAll(due.length > 1 ? `Recordatorio: ${due.length} entregas` : 'Recordatorio de entrega',
-      formatMessage(groups), groups, { kind: 'reminder', expiresAt });
+      formatMessage(groups), groups, { kind: 'reminder', expiresAt, lateGroups: groupsAt(null) });
     save();
   } finally {
     reminding = false;
@@ -651,9 +667,11 @@ async function sendWeeklySummary() {
     state.lastWeekly = w.key;
     save();
     if (!w.list.length) return;
-    const groups = toGroups(w.list.map(d => ({ deadline: d, text: `${d.name}: ${d.opensAt && d.opensAt > now ? whenRange(d.at, d.opensAt, now) : `vence ${whenRange(d.at, d.opensAt, now)}`}` })));
+    const groupsAt = t => toGroups(w.list.map(d => ({ deadline: d, text: `${d.name}: ${d.opensAt && d.opensAt > now ? whenRange(d.at, d.opensAt, t) : `vence ${whenRange(d.at, d.opensAt, t)}`}` })));
+    const groups = groupsAt(now);
+    const expiresAt = Math.max(...w.list.map(d => d.at));
     await notifyAll(w.list.length > 1 ? `Resumen semanal: ${w.list.length} entregas` : 'Resumen semanal: 1 entrega',
-      formatMessage(groups), groups, { kind: 'weekly' });
+      formatMessage(groups), groups, { kind: 'weekly', expiresAt, lateGroups: groupsAt(null) });
     save();
   } finally {
     sendingWeekly = false;
@@ -823,16 +841,17 @@ async function checkSingleCourse(course) {
 
 // ---------- Bot interactivo de Telegram ----------
 // Long polling de getUpdates solo cuando hay tgToken y tgChatId. Solo responde al chat configurado.
-let tgPollAbort = null, tgPollTimer = null, tgOffset = 0, tgBotGen = 0, tgCommandsToken = '', tgBotStartedAt = 0;
+let tgPollAbort = null, tgPollTimer = null, tgOffset = 0, tgBotGen = 0, tgCommandsToken = '', tgBotStartedAt = 0, tgFails = 0;
 
+// Devuelve true si llegó
 function replyTelegram(html, plain) {
-  if (!state.config.tgToken || !state.config.tgChatId) return Promise.resolve();
+  if (!state.config.tgToken || !state.config.tgChatId) return Promise.resolve(false);
   const text = String(html);
   const rich = text.length <= 4000;
   const body = rich
     ? { chat_id: state.config.tgChatId, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }
     : { chat_id: state.config.tgChatId, text: String(plain || text.replace(/<[^>]*>/g, '')).slice(0, 4000), link_preview_options: { is_disabled: true } };
-  return telegram('sendMessage', body).catch(() => {});
+  return telegram('sendMessage', body).then(() => true, e => { logEvent('El bot no pudo responder: ' + e.message); return false; });
 }
 
 async function handleTgCommand(text) {
@@ -888,6 +907,7 @@ async function handleTgCommand(text) {
     scheduleNext();
     syncAdopt = false;
     save();
+    flushPending();
     return replyTelegram(`Vigilancia <b>reanudada</b> (cada ${esc(formatInterval(state.config.intervalMin || 60))}). Escribe /revisar si quieres revisar ahora mismo.`);
   }
   if (cmd === 'silencio') {
@@ -1011,7 +1031,12 @@ async function handleTgCommand(text) {
     if (r.status === 'busy') return replyTelegram('Ya hay una revisión en marcha.');
     if (r.status === 'login') return replyTelegram('La sesión del campus ha caducado. Abre la app y pulsa "Iniciar sesión".');
     if (r.error) return replyTelegram(esc(r.error));
-    if (r.groups && r.groups.length) return replyTelegram(formatTelegram(r.groups, CAMPUS), formatMessage(r.groups, CAMPUS));
+    if (r.groups && r.groups.length) {
+      if (await replyTelegram(formatTelegram(r.groups, CAMPUS), formatMessage(r.groups, CAMPUS))) return;
+      keepPending({ title: 'Campus', message: formatMessage(r.groups), groups: r.groups, kind: 'news', failed: true });
+      save();
+      return;
+    }
     return replyTelegram(`Sin novedades en <b>${esc(course.name)}</b>.`);
   }
 }
@@ -1028,6 +1053,7 @@ function startTgBot() {
   if (!token || !chatId) return;
   const gen = ++tgBotGen;
   tgBotStartedAt = Date.now();
+  tgFails = 0;
   if (tgCommandsToken && tgCommandsToken !== token) tgOffset = 0; // bot distinto: reinicia offset
   if (tgCommandsToken !== token) {
     telegram('setMyCommands', { commands: COMMANDS }).then(() => { tgCommandsToken = token; }, () => {});
@@ -1042,6 +1068,8 @@ function startTgBot() {
       const updates = await telegram('getUpdates', { offset: tgOffset, timeout: 25, allowed_updates: ['message'] }, sig);
       if (tgPollAbort === ctrl) tgPollAbort = null;
       if (gen !== tgBotGen || ctrl.signal.aborted) return;
+      if (tgFails >= 3) logEvent('El bot de Telegram vuelve a recibir comandos');
+      tgFails = 0;
       for (const u of Array.isArray(updates) ? updates : []) {
         if (typeof u.update_id === 'number') tgOffset = Math.max(tgOffset, u.update_id + 1);
         const msg = u && u.message;
@@ -1049,12 +1077,13 @@ function startTgBot() {
         if (String(msg.chat.id) !== String(state.config.tgChatId)) continue; // solo el chat configurado
         if (msg.chat.type !== 'private') continue; // en un grupo podría dar órdenes cualquier miembro
         if (msg.date && msg.date * 1000 < tgBotStartedAt - 60000) continue;  // descarta mensajes viejos al arrancar
-        handleTgCommand(msg.text).catch(() => {});
+        handleTgCommand(msg.text).catch(e => logEvent('Falló un comando del bot: ' + e.message));
       }
     } catch (e) {
       if (tgPollAbort === ctrl) tgPollAbort = null;
       if (gen !== tgBotGen || ctrl.signal.aborted) return;
-      delay = e && e.status === 409 ? 60000 : 10000; // pausa suave sin llenar registro.log ni lastError
+      if (++tgFails === 3) logEvent('El bot de Telegram no recibe comandos: ' + e.message); // una vez por corte
+      delay = e && e.status === 409 ? 60000 : 10000; // pausa suave
     }
     if (gen === tgBotGen) tgPollTimer = setTimeout(poll, delay);
   };

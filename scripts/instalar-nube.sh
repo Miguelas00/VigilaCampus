@@ -158,11 +158,13 @@ cat << 'EOF' > "${APP_DIR}/start.sh"
 #!/usr/bin/env bash
 set -euo pipefail
 export DISPLAY=:99
+# Restos de una pantalla que se cerró de golpe
+pgrep -u "$(id -u)" -x Xvfb >/dev/null || rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
 Xvfb :99 -screen 0 1280x800x24 -nolisten tcp &
 XVFB_PID=$!
 OB_PID=""
 trap 'kill ${OB_PID:-} ${XVFB_PID:-} 2>/dev/null || true' EXIT
-sleep 1
+for _ in $(seq 50); do [[ -S /tmp/.X11-unix/X99 ]] && break; sleep 0.2; done
 openbox &
 OB_PID=$!
 exec "${HOME}/vigia/squashfs-root/vigia-del-campus"
@@ -218,6 +220,9 @@ Type=simple
 ExecStart=${APP_DIR}/start.sh
 Restart=always
 RestartSec=10
+# Al parar, la app se cierra primero y bien; la pantalla virtual, después
+KillMode=mixed
+TimeoutStopSec=20
 
 [Install]
 WantedBy=default.target
