@@ -173,14 +173,22 @@ if [[ -x "${HOME}/vigia/squashfs-root/vigia-del-campus" ]]; then
   "${HOME}/vigia/squashfs-root/vigia-del-campus" --no-sandbox >/dev/null 2>&1 &
 fi
 
+# Contraseña nueva cada vez (VNC solo usa los 8 primeros caracteres)
+PASS_FILE="$(mktemp "${HOME}/vigia/.vncpass.XXXXXX")"
+VNC_PID=""
+trap 'kill ${VNC_PID:-} 2>/dev/null || true; rm -f "${PASS_FILE}"' EXIT
+python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8)))' > "${PASS_FILE}"
+
 # Escucha SOLO en 127.0.0.1: nunca se expone a Internet, solo a tu túnel SSH
-x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -nopw >/dev/null 2>&1 &
+x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -passwdfile "${PASS_FILE}" >/dev/null 2>&1 &
 VNC_PID=$!
-trap 'kill "${VNC_PID}" 2>/dev/null || true' EXIT
 
 echo "Visor listo. Abre en tu navegador: http://127.0.0.1:6080/vnc.html?autoconnect=true"
+echo "Contraseña del visor (cambia cada vez): $(cat "${PASS_FILE}")"
 echo "Cuando termines, cierra la ventana de la app y pulsa Ctrl+C aquí."
-websockify --web=/usr/share/novnc 127.0.0.1:6080 127.0.0.1:5900
+# Solo acepta conexiones desde su propia página, no desde otras webs abiertas en el navegador
+websockify --web=/usr/share/novnc --auth-plugin=ExpectOrigin \
+  --auth-source='http://127.0.0.1:6080 http://localhost:6080' 127.0.0.1:6080 127.0.0.1:5900
 EOF
 chmod 700 "${APP_DIR}/ver.sh"
 
@@ -214,6 +222,7 @@ if systemctl --user is-active --quiet vigia.service; then
   echo "Para abrir la ventana desde tu PC (túnel SSH seguro):"
   echo "  ssh -t -i <tu_clave.pem> -L 6080:127.0.0.1:6080 ${USER}@<IP_SERVIDOR> \"~/vigia/ver.sh\""
   echo "Y abre en tu navegador: http://127.0.0.1:6080/vnc.html?autoconnect=true"
+  echo "Te pedirá la contraseña que sale en la terminal."
 else
   echo "Aviso: el servicio no aparece activo todavía. Revisa con: systemctl --user status vigia.service" >&2
   exit 1

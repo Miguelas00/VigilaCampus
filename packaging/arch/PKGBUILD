@@ -32,7 +32,8 @@ build() {
       echo "Se necesita npm en PATH para instalar dependencias (o instalar el paquete 'npm')." >&2
       return 1
     fi
-    (cd "${_repo_root}" && npm ci)
+    # npm ci no descarga el programa de Electron: lo hace install-electron
+    (cd "${_repo_root}" && npm ci && ./node_modules/.bin/install-electron)
   fi
 
   rm -rf "${srcdir}/dist"

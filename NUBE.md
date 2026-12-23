@@ -72,7 +72,7 @@ Abre en tu navegador:
 http://127.0.0.1:6080/vnc.html?autoconnect=true
 ```
 
-Verás la ventana de **Vigía del Campus**:
+Escribe la contraseña que ha salido en la terminal (cambia cada vez que abres el visor). Verás la ventana de **Vigía del Campus**:
 1. Pulsa **Iniciar sesión** y entra con tu cuenta de la UCLM.
 2. Marca tus asignaturas vigiladas.
 3. Abre **Ajustes** (tuerca arriba a la derecha), pega el código de tu bot de Telegram (`@BotFather`), escríbele "hola" desde el móvil y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
@@ -96,6 +96,6 @@ Verás la ventana de **Vigía del Campus**:
 ## Seguridad
 
 - Solo está abierto el puerto **SSH (22)** con autenticación por clave privada.
-- `Xvfb` se ejecuta con `-nolisten tcp`, `x11vnc` con `-localhost` (`127.0.0.1:5900`) y `websockify` en `127.0.0.1:6080`: nadie en Internet puede ver la pantalla virtual.
+- `Xvfb` se ejecuta con `-nolisten tcp`, `x11vnc` con `-localhost` (`127.0.0.1:5900`) y `websockify` en `127.0.0.1:6080`: nadie en Internet puede ver la pantalla virtual. El visor pide una contraseña nueva cada vez y solo acepta conexiones desde su propia página.
 - El instalador valida que la descarga viene de `github.com/Miguelas00/VigilaCampus/releases/download/` y verifica el hash SHA-256 de la release antes de extraer nada.
 - El bot de Telegram solo acepta comandos de tu `chat_id` configurado.
