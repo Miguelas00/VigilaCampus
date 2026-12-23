@@ -75,7 +75,7 @@ http://127.0.0.1:6080/vnc.html?autoconnect=true
 Escribe la contraseña que ha salido en la terminal (cambia cada vez que abres el visor). Verás la ventana de **Vigía del Campus**:
 1. Pulsa **Iniciar sesión** y entra con tu cuenta de la UCLM.
 2. Marca tus asignaturas vigiladas.
-3. Abre **Ajustes** (tuerca arriba a la derecha), pega el código de tu bot de Telegram (`@BotFather`), escríbele "hola" desde el móvil y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
+3. Abre **Ajustes** (tuerca arriba a la derecha), pega el código de tu bot de Telegram (`@BotFather`), escríbele desde el móvil el código de 6 cifras que sale en Ajustes y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
 4. Cuando termines:
    - Pulsa la **`X` de la ventana de Vigía del Campus** (dentro del visor) para liberar memoria mientras sigue vigilando en segundo plano.
    - Cierra la pestaña del navegador.
@@ -97,5 +97,6 @@ Escribe la contraseña que ha salido en la terminal (cambia cada vez que abres e
 
 - Solo está abierto el puerto **SSH (22)** con autenticación por clave privada.
 - `Xvfb` se ejecuta con `-nolisten tcp`, `x11vnc` con `-localhost` (`127.0.0.1:5900`) y `websockify` en `127.0.0.1:6080`: nadie en Internet puede ver la pantalla virtual. El visor pide una contraseña nueva cada vez y solo acepta conexiones desde su propia página.
-- El instalador valida que la descarga viene de `github.com/Miguelas00/VigilaCampus/releases/download/` y verifica el hash SHA-256 de la release antes de extraer nada.
-- El bot de Telegram solo acepta comandos de tu `chat_id` configurado.
+- El instalador valida que la descarga viene de `github.com/Miguelas00/VigilaCampus/releases/download/` y verifica el hash SHA-256 de la release antes de extraer nada (si la release no lo trae, no instala).
+- Chromium se ejecuta con su aislamiento (*sandbox*) activado y con tu usuario normal, no como root.
+- El bot de Telegram solo se conecta al chat privado que le escribe el código de Ajustes y solo acepta comandos de ese chat.

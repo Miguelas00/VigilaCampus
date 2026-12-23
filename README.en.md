@@ -41,8 +41,8 @@ If you have Windows and Linux on the same PC, install the app on both (as above)
 4. In the **Linux** app: the same, choosing **that same folder** as seen from Linux, for example `/mnt/windows/Users/<you>/Documents/Vigia`.
 
 From then on, each app writes a `vigia-sync.json` file to that folder and, on startup, picks up what the other one left:
-- Shared: the campus snapshot, updates, reminders and summaries already sent, "Marcar como leído" (*Mark as read*) and settings (courses, check interval, quiet hours, reminders, Telegram chat and ntfy topic).
-- Not shared: the campus session and the Telegram bot token, because each system encrypts them with its own key. Log in and paste the bot token once on each system.
+- Shared: the campus snapshot, updates, reminders and summaries already sent, "Marcar como leído" (*Mark as read*) and settings (courses, check interval, quiet hours, reminders and ntfy topic).
+- Not shared: the campus session and the Telegram bot token, because each system encrypts them with its own key. Log in, paste the bot token and click "Detectar mi chat" once on each system.
 - Settings shows when it was last saved and whether the other system's data was picked up. If something goes wrong (for example, the partition is not mounted or is read-only), it shows up there in red.
 
 ### 24/7 in the cloud (without keeping your PC on)
@@ -53,7 +53,7 @@ If you want notifications and full Telegram remote control around the clock with
 
 1. Open the app, click **Iniciar sesión** (*Log in*) and sign in with your UCLM account (the app never sees or stores your password).
 2. Tick your courses in **Asignaturas vigiladas** (*Watched courses*). The first check saves the reference snapshot.
-3. **Telegram (recommended):** open **@BotFather**, create a bot with `/newbot`, paste its token in Settings (gear icon, top right), send "hola" to your bot and click **Detectar mi chat** (*Detect my chat*) → **Enviar prueba al móvil** (*Send test to phone*).
+3. **Telegram (recommended):** open **@BotFather**, create a bot with `/newbot`, paste its token in Settings (gear icon, top right), send your bot the 6-digit code shown in Settings and click **Detectar mi chat** (*Detect my chat*) → **Enviar prueba al móvil** (*Send test to phone*).
 4. **ntfy (optional):** install the ntfy app, click **Crear tema** (*Create topic*) in Settings and subscribe to that topic on your phone.
 
 ## Main features

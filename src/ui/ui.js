@@ -67,11 +67,12 @@ function render(s) {
   const tgInput = $('tgToken');
   if (document.activeElement !== tgInput) tgInput.value = '';
   tgInput.placeholder = c.hasTgToken ? 'Código guardado (pega otro para cambiarlo)' : '123456789:AA…';
+  $('pairCode').textContent = s.pairCode;
   const tg = $('tgStatus');
   tg.className = 'hint' + (c.tgChatId ? ' ok' : '');
   tg.textContent = c.tgChatId
     ? `Conectado al chat de ${c.tgChatName || 'Telegram'}. Los avisos llegarán ahí.`
-    : (c.hasTgToken ? 'Falta detectar tu chat.' : '');
+    : (c.hasTgToken ? `Falta detectar tu chat: escribe ${s.pairCode} a tu bot y pulsa "Detectar mi chat".` : '');
   $('weeklySummary').checked = c.weeklySummary !== false;
   $('autostart').checked = c.openAtLogin;
   renderSync(s);

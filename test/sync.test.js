@@ -53,42 +53,29 @@ test('mergeSync toma la foto y los ajustes del otro sistema y junta historial y 
   assert.strictEqual(m.config.openAtLogin, true);
 });
 
-test('mergeSync no adopta un chat de Telegram si este sistema no tiene el código del bot', () => {
-  const me = local(); me.config.tgToken = ''; me.config.tgChatId = ''; me.config.tgChatName = '';
-  const m = mergeSync(me, syncFile(local(), 2, 'win32'));
-  assert.strictEqual(m.config.tgChatId, '');
-  assert.strictEqual(m.config.tgChatName, '');
+test('el chat de Telegram no se comparte: un archivo no puede cambiarlo ni borrarlo', () => {
+  assert.ok(!('tgChatId' in syncFile(local(), 1, 'linux').config));
+  for (const tgChatId of ['99', '']) {
+    const f = syncFile(local(), 2, 'win32');
+    Object.assign(f.config, { tgChatId, tgChatName: 'Otro' }); // como lo escribían las versiones anteriores
+    assert.ok(validSync(f));
+    const m = mergeSync(local(), f);
+    assert.strictEqual(m.config.tgChatId, '55');
+    assert.strictEqual(m.config.tgChatName, 'Yo');
+  }
 });
 
-test('mergeSync conserva el chat de Telegram en ping-pong Linux -> Windows (sin token) -> Linux y adopta chats nuevos con token', () => {
-  // Linux tiene bot y chat configurados; exporta vigia-sync.json
-  const linux = local();
-  linux.config.tgChatId = '55';
-  linux.config.tgChatName = 'Miguel Ángel';
-  const fromLinux = syncFile(linux, 1, 'linux');
-
-  // Windows aún no tiene tgToken: importa sin adoptar tgChatId y vuelve a exportar
-  const win = local();
-  win.config.tgToken = '';
-  win.config.tgChatId = '';
-  win.config.tgChatName = '';
-  const winMerged = { ...win, ...mergeSync(win, fromLinux) };
-  assert.strictEqual(winMerged.config.tgChatId, '');
-  assert.strictEqual(winMerged.config.tgChatName, '');
-  const fromWin = syncFile(winMerged, 2, 'win32');
-
-  // Al volver a Linux, el tgChatId vacío de Windows no borra el chat de Linux
-  const backOnLinux = mergeSync(linux, fromWin);
-  assert.strictEqual(backOnLinux.config.tgChatId, '55');
-  assert.strictEqual(backOnLinux.config.tgChatName, 'Miguel Ángel');
-
-  // Si el otro sistema sí trae un tgChatId no vacío y este tiene tgToken, se adopta normalmente
-  const updated = local();
-  updated.config.tgChatId = '99';
-  updated.config.tgChatName = 'Otro chat';
-  const adopted = mergeSync(linux, syncFile(updated, 3, 'win32'));
-  assert.strictEqual(adopted.config.tgChatId, '99');
-  assert.strictEqual(adopted.config.tgChatName, 'Otro chat');
+test('validSync rechaza fotos, asignaturas e historial mal formados', () => {
+  const ok = syncFile(local(), 1, 'linux');
+  const course = ok.snapshot[1];
+  for (const bad of [{ snapshot: { 1: {} } }, { snapshot: { x: course } }, { snapshot: { 1: { ...course, items: { 10: null } } } },
+    { knownCourses: [null] }, { knownCourses: [{ id: 'x', name: 'TC' }] },
+    { snapshot: { 1: { ...course, name: undefined } } }, { history: [{ at: 'x' }] },
+    { history: [{ at: 'x', groups: [null] }] }, { history: [{ at: 'x', groups: [{ course: 'TC', changes: [{}] }] }] }]) {
+    assert.strictEqual(validSync({ ...ok, ...bad }), false, JSON.stringify(bad));
+  }
+  // El historial anterior a la 1.2.0 guardaba los cambios como texto
+  assert.ok(validSync({ ...ok, snapshot: null, history: [{ at: 'x', groups: [{ course: 'TC', changes: ['Nuevo'] }] }] }));
 });
 
 test('mergeSync con adopt false (ya revisó en esta sesión) se queda su foto y sus ajustes y solo junta las listas', () => {

@@ -39,8 +39,8 @@ Si tienes Windows y Linux en el mismo PC, instala la app en los dos (como arriba
 4. En la app de **Linux**: lo mismo, eligiendo **esa misma carpeta** vista desde Linux, por ejemplo `/mnt/windows/Users/<tú>/Documents/Vigia`.
 
 Desde entonces, cada app deja en esa carpeta el archivo `vigia-sync.json` y al arrancar recoge lo que dejó la otra:
-- Se comparten la foto del campus, las novedades, los recordatorios y resúmenes ya enviados, "Marcar como leído" y los ajustes (asignaturas, cada cuánto revisar, silencio, recordatorios, chat de Telegram y tema de ntfy).
-- No se comparten la sesión del campus ni el código del bot de Telegram, porque cada sistema los cifra con su propia clave: inicia sesión y pega el código del bot una vez en cada sistema.
+- Se comparten la foto del campus, las novedades, los recordatorios y resúmenes ya enviados, "Marcar como leído" y los ajustes (asignaturas, cada cuánto revisar, silencio, recordatorios y tema de ntfy).
+- No se comparten la sesión del campus ni el código del bot de Telegram, porque cada sistema los cifra con su propia clave: inicia sesión, pega el código del bot y pulsa "Detectar mi chat" una vez en cada sistema.
 - En Ajustes verás cuándo se guardó por última vez y si se recogió lo del otro sistema. Si algo falla (por ejemplo, la partición no está montada o es de solo lectura), sale ahí en rojo.
 
 ### En la nube 24/7 (sin encender el ordenador)
@@ -51,7 +51,7 @@ Si quieres recibir avisos y controlar la app desde Telegram las 24 horas sin dej
 
 1. Abre la app, pulsa **Iniciar sesión** y entra con tu cuenta de la UCLM (la app nunca ve ni guarda tu contraseña).
 2. Marca tus asignaturas en **Asignaturas vigiladas** (la primera revisión guarda la foto de referencia).
-3. **Telegram (recomendado):** abre **@BotFather**, crea un bot con `/newbot`, pega el código en Ajustes (tuerca arriba a la derecha), escribe "hola" a tu bot y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
+3. **Telegram (recomendado):** abre **@BotFather**, crea un bot con `/newbot`, pega el código en Ajustes (tuerca arriba a la derecha), escribe a tu bot el código de 6 cifras que sale en Ajustes y pulsa **Detectar mi chat** → **Enviar prueba al móvil**.
 4. **ntfy (opcional):** instala la app ntfy, pulsa **Crear tema** en Ajustes y suscríbete a ese tema en el móvil.
 
 ## Funciones principales

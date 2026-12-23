@@ -103,7 +103,10 @@ if not url or not re.match(pattern, url):
 
 body = str(data.get("body") or "")
 m = re.search(re.escape(name) + r"[^0-9a-fA-F]{1,20}([0-9a-fA-F]{64})", body)
-sha = m.group(1).lower() if m else "NONE"
+if not m:
+    sys.stderr.write("Error de seguridad: la release no publica el hash SHA-256 del AppImage; no se instala nada.\n")
+    sys.exit(1)
+sha = m.group(1).lower()
 print(f"{tag} {url} {sha}")
 PYEOF
 )"
@@ -113,16 +116,14 @@ echo "    Descargando Vigía del Campus ${TAG}…"
 APPIMAGE_FILE="${TMP_DIR}/vigia.AppImage"
 curl -fsSL --proto '=https' --tlsv1.2 --max-time 180 "${APPIMAGE_URL}" -o "${APPIMAGE_FILE}"
 
-if [[ "${EXPECTED_SHA}" != "NONE" ]]; then
-  ACTUAL_SHA="$(sha256sum "${APPIMAGE_FILE}" | awk '{print tolower($1)}')"
-  if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
-    echo "Error de seguridad: el hash SHA-256 del archivo descargado no coincide con la release." >&2
-    echo "  Esperado: ${EXPECTED_SHA}" >&2
-    echo "  Obtenido: ${ACTUAL_SHA}" >&2
-    exit 1
-  fi
-  echo "    Integridad SHA-256 verificada."
+ACTUAL_SHA="$(sha256sum "${APPIMAGE_FILE}" | awk '{print tolower($1)}')"
+if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
+  echo "Error de seguridad: el hash SHA-256 del archivo descargado no coincide con la release." >&2
+  echo "  Esperado: ${EXPECTED_SHA}" >&2
+  echo "  Obtenido: ${ACTUAL_SHA}" >&2
+  exit 1
 fi
+echo "    Integridad SHA-256 verificada."
 
 echo "==> 4/6 Extrayendo la aplicación en ${APP_DIR}…"
 chmod +x "${APPIMAGE_FILE}"
@@ -133,9 +134,19 @@ if [[ ! -x "${TMP_DIR}/squashfs-root/vigia-del-campus" ]]; then
   exit 1
 fi
 
-if systemctl --user is-active vigia.service >/dev/null 2>&1; then
-  systemctl --user stop vigia.service
+# Aislamiento (sandbox) de Chromium: su ayudante tiene que ser de root con el bit setuid. Ubuntu 24.04 bloquea la
+# otra vía (espacios de nombres sin privilegios). Se aplica en cada instalación porque la carpeta se sustituye.
+SANDBOX="${TMP_DIR}/squashfs-root/chrome-sandbox"
+if [[ ! -f "${SANDBOX}" ]]; then
+  echo "Error: el AppImage no trae chrome-sandbox; no se instala sin el aislamiento de Chromium." >&2
+  exit 1
 fi
+sudo chown root:root "${SANDBOX}"
+sudo chmod 4755 "${SANDBOX}"
+
+# Se para siempre, también si estaba reiniciándose por un fallo, y se pone a cero su contador de reinicios
+systemctl --user stop vigia.service 2>/dev/null || true
+systemctl --user reset-failed vigia.service 2>/dev/null || true
 
 rm -rf "${APP_DIR}/squashfs-root.new"
 mv "${TMP_DIR}/squashfs-root" "${APP_DIR}/squashfs-root.new"
@@ -154,7 +165,7 @@ trap 'kill ${OB_PID:-} ${XVFB_PID:-} 2>/dev/null || true' EXIT
 sleep 1
 openbox &
 OB_PID=$!
-exec "${HOME}/vigia/squashfs-root/vigia-del-campus" --no-sandbox
+exec "${HOME}/vigia/squashfs-root/vigia-del-campus"
 EOF
 chmod 700 "${APP_DIR}/start.sh"
 
@@ -170,7 +181,7 @@ sleep 0.5
 
 # Si la ventana estaba cerrada (en segundo plano), la vuelve a abrir
 if [[ -x "${HOME}/vigia/squashfs-root/vigia-del-campus" ]]; then
-  "${HOME}/vigia/squashfs-root/vigia-del-campus" --no-sandbox >/dev/null 2>&1 &
+  "${HOME}/vigia/squashfs-root/vigia-del-campus" >/dev/null 2>&1 &
 fi
 
 # Contraseña nueva cada vez (VNC solo usa los 8 primeros caracteres)
@@ -214,9 +225,9 @@ EOF
 
 systemctl --user daemon-reload
 systemctl --user enable --now vigia.service
-sleep 2
+sleep 8 # margen para ver si la app se cierra al arrancar (systemd la reiniciaría y parecería activa)
 
-if systemctl --user is-active --quiet vigia.service; then
+if systemctl --user is-active --quiet vigia.service && [[ "$(systemctl --user show -p NRestarts --value vigia.service)" == "0" ]]; then
   echo ""
   echo "Listo: Vigía del Campus ${TAG} está instalado y corriendo 24/7."
   echo "Para abrir la ventana desde tu PC (túnel SSH seguro):"
@@ -224,6 +235,6 @@ if systemctl --user is-active --quiet vigia.service; then
   echo "Y abre en tu navegador: http://127.0.0.1:6080/vnc.html?autoconnect=true"
   echo "Te pedirá la contraseña que sale en la terminal."
 else
-  echo "Aviso: el servicio no aparece activo todavía. Revisa con: systemctl --user status vigia.service" >&2
+  echo "Aviso: el servicio no ha arrancado bien. Revisa con: journalctl --user -u vigia.service -n 50" >&2
   exit 1
 fi

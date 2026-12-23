@@ -33,6 +33,16 @@ function parseCommand(text) {
   return { cmd: m[1].toLowerCase(), arg: (m[2] || '').trim() };
 }
 
+// Chat privado que ha escrito el código de emparejamiento al bot (el último, si hay varios). El nombre de un bot es
+// público y cualquiera puede escribirle: sin el código, "Detectar mi chat" podría conectar el de otra persona.
+function findPairChat(updates, code) {
+  if (!/^\d{6}$/.test(String(code || ''))) return null;
+  const isCode = t => typeof t === 'string' && t.trim().replace(/^\/start\s+/, '') === code;
+  const chats = (Array.isArray(updates) ? updates : []).map(u => u && u.message)
+    .filter(m => m && m.chat && m.chat.type === 'private' && isCode(m.text)).map(m => m.chat);
+  return chats.pop() || null;
+}
+
 // Busca asignaturas por subcadena sin distinguir mayúsculas ni tildes; prioriza coincidencia exacta.
 function matchCourses(courses, query) {
   const q = norm(query);
@@ -414,7 +424,7 @@ function formatHelpReply() {
 }
 
 module.exports = {
-  COMMANDS, INTERVALS, parseCommand, matchCourses,
+  COMMANDS, INTERVALS, parseCommand, findPairChat, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
   formatInterval, formatHour, formatReminderHours,
   formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,

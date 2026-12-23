@@ -14,7 +14,7 @@ const { courseView } = require('./curso');
 const { guideCode, fetchGuide, partsKey } = require('./guias');
 const { schoolUrl, validSchool, schoolCourse } = require('./escuela');
 const {
-  COMMANDS, INTERVALS, parseCommand, matchCourses,
+  COMMANDS, INTERVALS, parseCommand, findPairChat, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
   formatInterval, formatHour, formatReminderHours,
   formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,
@@ -181,12 +181,16 @@ function loadCourseInfo() {
   return courseInfo.data;
 }
 
+// Código que hay que escribirle al bot para conectar el chat ("Detectar mi chat"). Solo en memoria y de un solo uso
+const newPairCode = () => String(crypto.randomInt(100000, 1000000));
+let pairCode = newPairCode();
+
 // undated: tareas sin fecha en el campus y sin entregar, para "Próximas entregas" (sin recordatorios)
 const publicState = () => {
   const inCalendar = new Set(state.deadlines.map(d => d.path));
   const undated = undatedDeadlines(state.snapshot, Date.now()).filter(d => !inCalendar.has(d.path));
   const config = { ...state.config, tgToken: '', hasTgToken: Boolean(state.config.tgToken) };
-  return { ...state, config, snapshot: undefined, nextCheck: nextCheckAt, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()) };
+  return { ...state, config, snapshot: undefined, nextCheck: nextCheckAt, pairCode, undated, courseInfo: courseView(loadCourseInfo(), Date.now(), state.guides, schoolView()) };
 };
 
 // ---------- Avisos ----------
@@ -1043,6 +1047,7 @@ function startTgBot() {
         const msg = u && u.message;
         if (!msg || !msg.chat || !msg.text) continue;
         if (String(msg.chat.id) !== String(state.config.tgChatId)) continue; // solo el chat configurado
+        if (msg.chat.type !== 'private') continue; // en un grupo podría dar órdenes cualquier miembro
         if (msg.date && msg.date * 1000 < tgBotStartedAt - 60000) continue;  // descarta mensajes viejos al arrancar
         handleTgCommand(msg.text).catch(() => {});
       }
@@ -1236,15 +1241,16 @@ ipcMain.handle('open-ntfy', () => shell.openExternal('https://ntfy.sh/'));
 ipcMain.handle('open-botfather', () => shell.openExternal('https://t.me/BotFather'));
 ipcMain.handle('open-update', () => shell.openExternal(`${RELEASES}/latest`));
 ipcMain.handle('open-campus', (_e, relPath) => { openCampus(relPath); });
-// Busca el último chat que escribió al bot (el usuario le manda cualquier mensaje antes de pulsar el botón).
+// Busca el chat privado que le ha escrito al bot el código que sale en Ajustes (findPairChat).
 ipcMain.handle('tg-detect', async () => {
   const c = state.config;
   if (!c.tgToken) return { error: 'Primero pega el código del bot.' };
   stopTgBot(); // evita chocar con HTTP 409 mientras se usa getUpdates aquí
   try {
-    const updates = await telegram('getUpdates', { limit: 100, allowed_updates: ['message'] });
-    const chat = updates.map(u => u.message && u.message.chat).filter(Boolean).pop();
-    if (!chat) return { error: 'El bot no ha recibido mensajes. Ábrelo en Telegram, escríbele "hola" y vuelve a pulsar.' };
+    const updates = await telegram('getUpdates', { offset: -100, limit: 100, allowed_updates: ['message'] }); // los 100 últimos
+    const chat = findPairChat(updates, pairCode);
+    if (!chat) return { error: `El bot no ha recibido el código. Ábrelo en Telegram, escríbele ${pairCode} y vuelve a pulsar.` };
+    pairCode = newPairCode();
     c.tgChatId = String(chat.id);
     c.tgChatName = chat.first_name || chat.title || chat.username || '';
     save();

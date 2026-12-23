@@ -75,7 +75,7 @@ http://127.0.0.1:6080/vnc.html?autoconnect=true
 Type the password shown in the terminal (it changes every time you open the viewer). You will see the **Vigía del Campus** window:
 1. Click **Iniciar sesión** and log in with your UCLM account.
 2. Select your watched courses.
-3. Open **Settings** (gear icon, top right), paste your Telegram bot token (`@BotFather`), send "hola" to your bot from your phone and click **Detectar mi chat** → **Enviar prueba al móvil**.
+3. Open **Settings** (gear icon, top right), paste your Telegram bot token (`@BotFather`), send your bot the 6-digit code shown in Settings from your phone and click **Detectar mi chat** → **Enviar prueba al móvil**.
 4. When done:
    - Click the **`X` on the Vigía del Campus window** (inside the viewer) to free RAM while it keeps watching in the background.
    - Close the browser tab.
@@ -97,5 +97,6 @@ Type the password shown in the terminal (it changes every time you open the view
 
 - Only **SSH (22)** with key-based authentication is open.
 - `Xvfb` runs with `-nolisten tcp`, `x11vnc` with `-localhost` (`127.0.0.1:5900`) and `websockify` on `127.0.0.1:6080`: the virtual display is never reachable from the Internet. The viewer asks for a new password every time and only accepts connections from its own page.
-- The installer verifies that the download URL belongs to `github.com/Miguelas00/VigilaCampus/releases/download/` and checks the release SHA-256 hash before extracting.
-- The Telegram bot only accepts commands from your configured `chat_id`.
+- The installer verifies that the download URL belongs to `github.com/Miguelas00/VigilaCampus/releases/download/` and checks the release SHA-256 hash before extracting (if the release has no hash, nothing is installed).
+- Chromium runs with its sandbox enabled and as your normal user, not as root.
+- The Telegram bot only pairs with the private chat that sends it the code from Settings, and only accepts commands from that chat.

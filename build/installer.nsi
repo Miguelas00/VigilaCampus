@@ -4,7 +4,7 @@ Unicode true
 
 !define APPNAME "Vigía del Campus"
 !define EXE "VigiaDelCampus.exe"
-!define VERSION "1.11.0"
+!define VERSION "1.11.1"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VigiaDelCampus"
 
 Name "${APPNAME}"
@@ -17,7 +17,6 @@ SetCompressor /SOLID lzma
 !define MUI_UNICON "icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME}"
-!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -43,6 +42,12 @@ SetCompressor /SOLID lzma
   free_${ID}:
 !macroend
 
+; Siempre en la carpeta propia de la app (también con /D=): desinstalar borra la carpeta entera, y si se pudiera
+; elegir una con archivos del usuario, se borrarían también.
+Function .onInit
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Vigia del Campus"
+FunctionEnd
+
 Section "Instalar"
   !insertmacro CloseApp inst
   ; Si aun así siguiera ocupado: un .exe en uso no se puede sobrescribir, pero sí renombrar
@@ -67,7 +72,8 @@ Section "Uninstall"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.vigiadelcampus"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
-  IfFileExists "$INSTDIR\${EXE}" 0 +2
+  ; Solo se borra entera la carpeta propia de la app
+  StrCmp "$INSTDIR" "$LOCALAPPDATA\Programs\Vigia del Campus" 0 +2
   RMDir /r "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"
 SectionEnd

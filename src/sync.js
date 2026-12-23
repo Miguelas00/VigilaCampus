@@ -6,19 +6,30 @@
 //   la otra después: su foto es la más reciente. No se usan horas porque en arranque dual el reloj puede ir 1 h mal.
 // - Se comparten: foto, asignaturas conocidas, historial, recordatorios enviados, resumen semanal, "Marcar como leído"
 //   y los ajustes comunes. No se comparten: la sesión del campus ni el código del bot (cada sistema los cifra con su
-//   clave), el inicio con el sistema, los avisos guardados por el silencio (los envía quien los guardó) ni el registro.
+//   clave), el chat de Telegram (quien pudiera escribir el archivo se quedaría con el control del bot), el inicio con el sistema,
+//   los avisos guardados por el silencio (los envía quien los guardó) ni el registro.
 
 const SYNC_FILE = 'vigia-sync.json';
-const SHARED_CONFIG = ['courses', 'intervalMin', 'ntfyTopic', 'tgChatId', 'tgChatName', 'quietFrom', 'quietTo', 'reminders', 'weeklySummary'];
+const SHARED_CONFIG = ['courses', 'intervalMin', 'ntfyTopic', 'quietFrom', 'quietTo', 'reminders', 'weeklySummary'];
 const MAX_HISTORY = 200;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// Foto: {idAsignatura: {name, items: {idMódulo: {name…}}, grades, forums}}
+const validCourse = c => isObj(c) && typeof c.name === 'string' && isObj(c.items) && Object.values(c.items).every(i => isObj(i) && typeof i.name === 'string')
+  && isObj(c.grades) && isObj(c.forums);
+const validSnapshot = s => s === null || (isObj(s) && Object.entries(s).every(([id, c]) => /^\d+$/.test(id) && validCourse(c)));
+const validKnown = c => isObj(c) && typeof c.id === 'string' && /^\d+$/.test(c.id) && typeof c.name === 'string'
+  && (c.year == null || typeof c.year === 'string');
+const validGroup = g => isObj(g) && typeof g.course === 'string' && Array.isArray(g.changes)
+  && g.changes.every(c => typeof c === 'string' || (isObj(c) && typeof c.text === 'string'));
+const validEntry = h => isObj(h) && typeof h.at === 'string' && Array.isArray(h.groups) && h.groups.every(validGroup);
+
 // El archivo viene de otro sistema: se comprueba la forma antes de usarlo
 function validSync(d) {
   return isObj(d) && d.app === 'vigia-del-campus' && d.v === 1 && Number.isSafeInteger(d.rev) && d.rev > 0
-    && isObj(d.config) && (d.snapshot === null || isObj(d.snapshot)) && Array.isArray(d.knownCourses)
-    && Array.isArray(d.history) && d.history.every(h => isObj(h) && typeof h.at === 'string')
+    && isObj(d.config) && validSnapshot(d.snapshot) && Array.isArray(d.knownCourses) && d.knownCourses.every(validKnown)
+    && Array.isArray(d.history) && d.history.every(validEntry)
     && isObj(d.reminded) && Object.values(d.reminded).every(k => Array.isArray(k) && k.every(x => typeof x === 'string'))
     && (d.lastWeekly === null || typeof d.lastWeekly === 'string') && (d.seenAt === null || typeof d.seenAt === 'string');
 }
@@ -39,8 +50,6 @@ function sharedConfig(c) {
   if (c.courses === null || (Array.isArray(c.courses) && c.courses.every(id => /^\d+$/.test(id)))) out.courses = c.courses;
   if ([15, 30, 60, 120, 180, 360].includes(c.intervalMin)) out.intervalMin = c.intervalMin;
   if (typeof c.ntfyTopic === 'string' && /^[\w-]{0,64}$/.test(c.ntfyTopic)) out.ntfyTopic = c.ntfyTopic;
-  if (typeof c.tgChatId === 'string' && /^-?\d*$/.test(c.tgChatId)) out.tgChatId = c.tgChatId;
-  if (typeof c.tgChatName === 'string') out.tgChatName = c.tgChatName.slice(0, 100);
   if (c.quietFrom === null || hour(c.quietFrom)) out.quietFrom = c.quietFrom;
   if (hour(c.quietTo)) out.quietTo = c.quietTo;
   if (Array.isArray(c.reminders) && c.reminders.length <= 2 && c.reminders.every(h => Number.isInteger(h) && h > 0)) out.reminders = c.reminders;
@@ -64,16 +73,7 @@ function mergeSync(state, file, { adopt = true } = {}) {
   for (const [id, kinds] of Object.entries(file.reminded)) reminded[id] = [...new Set([...(reminded[id] || []), ...kinds])];
   const dates = { history, reminded, lastWeekly: later(state.lastWeekly, file.lastWeekly), seenAt: later(state.seenAt, file.seenAt) };
   if (!adopt) return dates;
-  const shared = sharedConfig(file.config);
-  const config = { ...state.config, ...shared };
-  // Si el otro sistema aún no tiene el bot configurado, su archivo trae tgChatId vacío: no borra el de este sistema
-  if (!shared.tgChatId && state.config.tgToken && state.config.tgChatId) {
-    config.tgChatId = state.config.tgChatId;
-    config.tgChatName = state.config.tgChatName;
-  } else if (config.tgChatId !== state.config.tgChatId && !state.config.tgToken) {
-    config.tgChatId = '';
-    config.tgChatName = '';
-  }
+  const config = { ...state.config, ...sharedConfig(file.config) };
   return { ...dates, config, knownCourses: file.knownCourses, snapshot: file.snapshot };
 }
 

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
-  COMMANDS, parseCommand, matchCourses,
+  COMMANDS, parseCommand, findPairChat, matchCourses,
   parseIntervalArg, parseQuietArg, parseCourseToggleArg, parseRemindersArg,
   formatDeadlinesReply, formatGradesReply, formatEvaluationReply, formatScheduleReply, formatStatusReply,
   formatCoursesReply, formatRemindersReply, formatHistoryReply, formatHelpReply,
@@ -263,4 +263,14 @@ test('formatCoursesReply, formatRemindersReply, formatHistoryReply y estado en p
   assert.match(pausedSt, /cada 15 minutos/);
   assert.match(pausedSt, /de 23:00 a 8:00/);
   assert.match(pausedSt, /Próxima revisión: pausada/);
+});
+
+test('findPairChat solo conecta el chat privado que escribe el código', () => {
+  const msg = (id, text, type = 'private') => ({ update_id: id, message: { chat: { id, type }, text } });
+  const mine = msg(1, ' 482913 ');
+  assert.strictEqual(findPairChat([mine, msg(2, 'hola'), msg(3, '482913', 'group')], '482913').id, 1);
+  assert.strictEqual(findPairChat([msg(4, '/start 482913')], '482913').id, 4);
+  assert.strictEqual(findPairChat([msg(2, 'hola'), msg(5, '1482913'), {}, null], '482913'), null);
+  assert.strictEqual(findPairChat([msg(6, '')], ''), null);
+  assert.strictEqual(findPairChat(undefined, '482913'), null);
 });
